@@ -1,5 +1,7 @@
 use crate::image_processor;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use iced::time;
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -9,6 +11,15 @@ pub enum Message {
     ImageLoaded(Result<(PathBuf, image_processor::ImageProcessor), String>),
     ImageSaved(Result<(), String>),
     ApplyMosaic(u32),
+    // 局部马赛克相关消息
+    StartLocalMosaicMode,
+    StartLocalMosaicDrawing,
+    EndLocalMosaicDrawing,
+    ApplyLocalMosaic(u32, u32),
+    UpdateLocalMosaicRadius(u32),
+    UpdateLocalMosaicIntensity(f32),
+    MouseMoved(u32, u32),
+    OnMouseHold,
     StartArrowMode,
     UpdateArrowStartX(String),
     UpdateArrowStartY(String),
@@ -26,6 +37,13 @@ pub struct ImageEditorState {
     pub current_file_path: Option<PathBuf>,
     pub mosaic_size: u32,
     pub arrow_start: Option<(u32, u32)>,
+    // 局部马赛克相关状态
+    pub local_mosaic_points: Vec<(u32, u32)>,
+    pub is_local_mosaic_active: bool,
+    pub local_mosaic_radius: u32,
+    pub local_mosaic_intensity: f32,
+    pub last_mouse_position: Option<(u32, u32)>,
+    pub is_drawing_local_mosaic: bool,
     pub arrow_end: Option<(u32, u32)>,
     pub status_message: String,
     pub image_info: String,
@@ -43,6 +61,12 @@ impl ImageEditorState {
             current_file_path: None,
             mosaic_size: 10,
             arrow_start: None,
+            local_mosaic_points: Vec::new(),
+            is_local_mosaic_active: false,
+            local_mosaic_radius: 20,
+            local_mosaic_intensity: 0.5,
+            last_mouse_position: None,
+            is_drawing_local_mosaic: false,
             arrow_end: None,
             status_message: "就绪".to_string(),
             image_info: "未加载图片".to_string(),
@@ -55,9 +79,9 @@ impl ImageEditorState {
     }
 
     pub fn update(&mut self, message: Message) -> iced::Command<Message> {
+        use Message::*;
         use iced::Command;
         use rfd::AsyncFileDialog;
-        use Message::*;
 
         match message {
             OpenImage => {
@@ -116,6 +140,12 @@ impl ImageEditorState {
                 self.current_file_path = None;
                 self.mosaic_size = 10;
                 self.arrow_start = None;
+                self.is_local_mosaic_active = false;
+                self.local_mosaic_radius = 20;
+                self.local_mosaic_intensity = 0.5;
+                self.last_mouse_position = None;
+                self.is_drawing_local_mosaic = false;
+                self.local_mosaic_points.clear();
                 self.arrow_end = None;
                 self.is_setting_arrow = false;
                 self.arrow_start_x = "100".to_string();
@@ -134,6 +164,12 @@ impl ImageEditorState {
                         self.processor = Some(processor);
                         self.mosaic_size = 10;
                         self.arrow_start = None;
+                        self.is_local_mosaic_active = false;
+                        self.local_mosaic_radius = 20;
+                        self.local_mosaic_intensity = 0.5;
+                        self.last_mouse_position = None;
+                        self.is_drawing_local_mosaic = false;
+                        self.local_mosaic_points.clear();
                         self.arrow_end = None;
                         self.is_setting_arrow = false;
                         self.arrow_start_x = "100".to_string();
@@ -180,8 +216,72 @@ impl ImageEditorState {
                 Command::none()
             }
 
+            StartLocalMosaicMode => {
+                self.is_local_mosaic_active = !self.is_local_mosaic_active;
+                self.status_message = if self.is_local_mosaic_active {
+                    "局部马赛克模式已激活 - 在图片上拖动鼠标".to_string()
+                } else {
+                    "局部马赛克模式已禁用".to_string()
+                };
+                Command::none()
+            }
+
+            StartLocalMosaicDrawing => {
+                self.is_drawing_local_mosaic = true;
+                self.local_mosaic_points.clear();
+                self.status_message = "开始涂抹马赛克...".to_string();
+                // 开始连续的鼠标持有处理
+                Command::perform(
+                    async {
+                        tokio::time::sleep(Duration::from_millis(16)).await; // 约60fps
+                    },
+                    |_| Message::OnMouseHold
+                )
+            }
+
+            EndLocalMosaicDrawing => {
+                self.is_drawing_local_mosaic = false;
+                self.local_mosaic_points.clear();
+                self.last_mouse_position = None;
+                self.status_message = "涂抹完成".to_string();
+                Command::none()
+            }
+
+            MouseMoved(x, y) => {
+                self.last_mouse_position = Some((x, y));
+                self.update_local_mosaic(x, y)
+            }
+
+            OnMouseHold => {
+                if self.is_local_mosaic_active && self.is_drawing_local_mosaic {
+                    if let Some(processor) = &mut self.processor {
+                        // 这里我们使用一个简单的方法：在最后记录的鼠标位置应用马赛克
+                        if let Some((x, y)) = self.last_mouse_position {
+                            // 检查坐标是否在图片范围内
+                            let (width, height) = processor.dimensions();
+                            if x < width && y < height {
+                                processor.apply_local_mosaic(x, y, self.local_mosaic_radius, self.local_mosaic_intensity);
+                            }
+                        }
+                    }
+                }
+                // 继续请求下一个时间片
+                if self.is_drawing_local_mosaic {
+                    Command::perform(
+                        async {
+                            tokio::time::sleep(Duration::from_millis(16)).await; // 约60fps
+                        },
+                        |_| Message::OnMouseHold
+                    )
+                } else {
+                    Command::none()
+                }
+            }
+
             StartArrowMode => {
                 self.is_setting_arrow = true;
+                self.arrow_start = None;
+                self.arrow_end = None;
                 self.status_message = "正在设置箭头坐标...".to_string();
                 Command::none()
             }
@@ -207,7 +307,6 @@ impl ImageEditorState {
             }
 
             DrawArrow => {
-                // 解析坐标
                 let start_x = self.arrow_start_x.parse::<u32>().unwrap_or(0);
                 let start_y = self.arrow_start_y.parse::<u32>().unwrap_or(0);
                 let end_x = self.arrow_end_x.parse::<u32>().unwrap_or(0);
@@ -233,9 +332,17 @@ impl ImageEditorState {
                 Command::none()
             }
 
+            ApplyLocalMosaic(x, y) => {
+                // 存储鼠标位置供 OnMouseHold 使用
+                self.last_mouse_position = Some((x, y));
+                Command::none()
+            }
+
             ClearArrow => {
                 if let Some(processor) = &mut self.processor {
                     processor.clear_arrow();
+                    self.local_mosaic_points.clear();
+                    self.is_drawing_local_mosaic = false;
                     self.arrow_start = None;
                     self.arrow_end = None;
                     self.is_setting_arrow = false;
@@ -248,11 +355,26 @@ impl ImageEditorState {
                 if let Some(processor) = &mut self.processor {
                     processor.reset_to_original();
                     self.mosaic_size = 10;
+                    self.local_mosaic_points.clear();
+                    self.is_drawing_local_mosaic = false;
+                    self.is_local_mosaic_active = false;
                     self.arrow_start = None;
                     self.arrow_end = None;
                     self.is_setting_arrow = false;
                     self.status_message = "图片已重置".to_string();
                 }
+                Command::none()
+            }
+
+            UpdateLocalMosaicRadius(radius) => {
+                self.local_mosaic_radius = radius.clamp(5, 100);
+                self.status_message = format!("局部马赛克半径: {}", self.local_mosaic_radius);
+                Command::none()
+            }
+
+            UpdateLocalMosaicIntensity(intensity) => {
+                self.local_mosaic_intensity = intensity.clamp(0.0, 1.0);
+                self.status_message = format!("局部马赛克强度: {:.1}", self.local_mosaic_intensity);
                 Command::none()
             }
 
@@ -262,5 +384,35 @@ impl ImageEditorState {
                 Command::none()
             }
         }
+    }
+    
+    fn update_local_mosaic(&mut self, x: u32, y: u32) -> iced::Command<Message> {
+        use iced::Command;
+        
+        if !self.is_local_mosaic_active || !self.is_drawing_local_mosaic {
+            return Command::none();
+        }
+        
+        if let Some(processor) = &mut self.processor {
+            // 检查坐标是否在图片范围内
+            let (width, height) = processor.dimensions();
+            if x >= width || y >= height {
+                return Command::none();
+            }
+            
+            // 添加点到当前绘制路径
+            self.local_mosaic_points.push((x, y));
+            
+            // 每积累一定数量的点就应用一次马赛克
+            if self.local_mosaic_points.len() >= 5 {
+                processor.apply_batch_local_mosaic(
+                    &self.local_mosaic_points,
+                    self.local_mosaic_radius,
+                    self.local_mosaic_intensity
+                );
+                self.local_mosaic_points.clear();
+            }
+        }
+        Command::none()
     }
 }

@@ -11,6 +11,7 @@ use iced::{Alignment, Application, Command, Element, Length, Settings, Theme, Si
 use image_processor::ImageProcessor;
 use state::{ImageEditorState, Message};
 use std::path::PathBuf;
+use euclid::Point2D;
 
 impl Application for ImageEditorState {
     type Executor = iced::executor::Default;
@@ -37,6 +38,13 @@ impl Application for ImageEditorState {
                 row![
                     text("🖼️ 图片工具").size(16),
                     Space::with_width(Length::Fill),
+                    button(
+                        if self.is_local_mosaic_active {
+                            "结束涂抹"
+                        } else {
+                            "局部马赛克"
+                        }
+                    ).on_press(Message::StartLocalMosaicMode).padding([4, 8]).width(Length::Fixed(80.0)),
                     button("新建").on_press(Message::NewImage).padding([4, 8]).width(Length::Fixed(60.0)),
                     button("打开").on_press(Message::OpenImage).padding([4, 8]).width(Length::Fixed(60.0)),
                     button("保存").on_press(Message::SaveImage).padding([4, 8]).width(Length::Fixed(60.0)),
@@ -47,6 +55,34 @@ impl Application for ImageEditorState {
             )
             .padding([8, 16])
         );
+
+        // 局部马赛克控制面板
+        let local_mosaic_controls: Element<Message> = if self.is_local_mosaic_active {
+            Element::from(
+                container(
+                    column![
+                        text("局部马赛克").size(14).style(iced::theme::Text::Color(
+                            iced::Color::from_rgb(0.2, 0.6, 0.2)
+                        )),
+                        Space::with_height(8),
+                        text("半径:").size(12),
+                        slider(5.0..=100.0, self.local_mosaic_radius as f32, |v| 
+                            Message::UpdateLocalMosaicRadius(v as u32)
+                        ).step(1.0).width(Length::Fixed(150.0)),
+                        text(format!("{} 像素", self.local_mosaic_radius)).size(11),
+                        Space::with_height(8),
+                        text("强度:").size(12),
+                        slider(0.1..=1.0, self.local_mosaic_intensity, Message::UpdateLocalMosaicIntensity)
+                            .step(0.1).width(Length::Fixed(150.0)),
+                        text(format!("{:.1}", self.local_mosaic_intensity)).size(11),
+                        Space::with_height(8),
+                        text("在图片区域拖动鼠标进行涂抹").size(11),
+                    ]
+                    .spacing(4)
+                    .padding(12)
+                )
+            )
+        } else { Element::from(Space::new(Length::Fixed(0.0), Length::Fixed(0.0))) };
 
         // 马赛克控制面板
         let mosaic_controls: Element<Message> = Element::from(
@@ -144,8 +180,10 @@ impl Application for ImageEditorState {
         // 图片显示区域
         let image_display: Element<Message> = if let Some(processor) = &self.processor {
             let handle = processor.to_image_handle();
+            
             let image_widget = iced::widget::Image::new(handle);
-
+            
+            // 将图片包装在容器中并添加滚动
             let scrollable_image = scrollable(
                 container(image_widget)
                     .padding(10)
@@ -153,8 +191,20 @@ impl Application for ImageEditorState {
             .width(Length::Fill)
             .height(Length::Fill);
 
+            // 创建鼠标交互区域
+            let mouse_interactive = iced::widget::mouse_area(scrollable_image);
+
+            // 添加鼠标事件处理
+            let interactive_with_events = if self.is_local_mosaic_active {
+                mouse_interactive
+                    .on_press(Message::StartLocalMosaicDrawing)
+                    .on_release(Message::EndLocalMosaicDrawing)
+            } else {
+                mouse_interactive
+            };
+
             Element::from(
-                container(scrollable_image)
+                container(interactive_with_events)
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .center_x()
@@ -173,8 +223,6 @@ impl Application for ImageEditorState {
                 .align_items(Alignment::Center)
             )
             .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x()
             .center_y()
             .style(iced::theme::Container::Box);
 
@@ -185,6 +233,8 @@ impl Application for ImageEditorState {
         let left_panel: Element<Message> = Element::from(
             container(
                 column![
+                    local_mosaic_controls,
+                    Space::with_height(if self.is_local_mosaic_active { 4 } else { 0 }),
                     mosaic_controls,
                     Space::with_height(12),
                     arrow_controls,
@@ -235,6 +285,12 @@ impl Application for ImageEditorState {
                 row![
                     text(&self.status_message).size(11),
                     Space::with_width(Length::Fill),
+                    if self.is_local_mosaic_active {
+                        text("🖱️ 局部马赛克模式激活中 - 在图片上拖动鼠标").size(11)
+                            .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2)))
+                    } else {
+                        text("").size(11)
+                    },
                     if self.is_setting_arrow {
                         text("🖱️ 正在设置箭头...").size(11)
                             .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2)))
