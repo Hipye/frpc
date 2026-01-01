@@ -1,0 +1,25 @@
+[package]
+name = "image-editor"
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+opt-level = 'z'  # 优化大小
+lto = true
+codegen-units = 1
+panic = 'abort'  # 减少panic处理代码大小
+
+[dependencies]
+anyhow = "1.0"
+image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
+log = "0.4"
+rfd = "0.16.0"
+tokio = { version = "1", features = ["full"] }
+env_logger = "0.11"
+
+# Iced dependencies
+iced = { version = "0.12", default-features = false, features = ["image", "tokio", "multi-window"] }
+
+# 添加新的依赖
+parking_lot = "0.12"  # 用于线程安全的日志收集
+chrono = "0.4"        # 用于时间戳
