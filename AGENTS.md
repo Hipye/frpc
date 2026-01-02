@@ -53,15 +53,15 @@ cargo xwin build --target x86_64-pc-windows-msvc
 cargo xwin build --release --target x86_64-pc-windows-msvc
 
 # Run the application directly
-cargo run
+cargo xwin run
 
 # Run in release mode
-cargo run --release
+cargo xwin run --release
 ```
 
 ### Development Workflow
 1. Make changes to source files
-2. Test with `cargo run`
+2. Test with `cargo xwin run`
 3. Build optimized version with `cargo xwin build --release --target x86_64-pc-windows-msvc
 
 ## Development Conventions
@@ -102,7 +102,7 @@ The application features a three-panel layout:
 
 To run tests (if any exist):
 ```bash
-cargo test
+cargo xwin test
 ```
 
 ## Potential Enhancements
