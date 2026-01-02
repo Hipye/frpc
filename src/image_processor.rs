@@ -346,37 +346,72 @@ impl ImageProcessor {
     }
 
     fn draw_line_static(img: &mut RgbaImage, x1: i32, y1: i32, x2: i32, y2: i32) {
-        let line_width = 3;
-        let dx = (x2 - x1).abs();
-        let dy = (y2 - y1).abs();
-        let sx = if x1 < x2 { 1 } else { -1 };
-        let sy = if y1 < y2 { 1 } else { -1 };
-        let mut err = dx - dy;
-
-        let mut x = x1;
-        let mut y = y1;
-
-        while x != x2 || y != y2 {
-            for dx_offset in -line_width/2..=line_width/2 {
-                for dy_offset in -line_width/2..=line_width/2 {
-                    let px = x + dx_offset;
-                    let py = y + dy_offset;
-
-                    if px >= 0 && px < img.width() as i32 && py >= 0 && py < img.height() as i32 {
-                        let pixel = img.get_pixel_mut(px as u32, py as u32);
-                        *pixel = Rgba([255, 0, 0, 255]);
+        let line_width = 6; // 增加线宽以提高清晰度
+        let dx = (x2 - x1) as f32;
+        let dy = (y2 - y1) as f32;
+        let length = (dx * dx + dy * dy).sqrt();
+        
+        if length == 0.0 {
+            return;
+        }
+        
+        // 计算垂直向量用于绘制线宽
+        let perp_x = -dy / length;
+        let perp_y = dx / length;
+        
+        let steps = length.ceil() as i32 * 2; // 更多步骤以提高平滑度
+        
+        for i in 0..=steps {
+            let t = i as f32 / steps as f32;
+            let center_x = x1 as f32 + dx * t;
+            let center_y = y1 as f32 + dy * t;
+            
+            // 使用抗锯齿绘制
+            for w in -(line_width*2)..=(line_width*2) {
+                let offset = w as f32 * 0.5;
+                let px = center_x + perp_x * offset;
+                let py = center_y + perp_y * offset;
+                
+                // 亚像素精度
+                let x_floor = px.floor() as i32;
+                let y_floor = py.floor() as i32;
+                let x_frac = px - x_floor as f32;
+                let y_frac = py - y_floor as f32;
+                
+                // 计算距离中心的距离用于alpha混合
+                let dist = (offset.abs() / (line_width as f32 / 2.0)).min(1.0);
+                let alpha = ((1.0 - dist) * 255.0) as u8;
+                
+                // 绘制4个相邻像素以实现抗锯齿
+                for dy_sub in 0..=1 {
+                    for dx_sub in 0..=1 {
+                        let pixel_x = x_floor + dx_sub;
+                        let pixel_y = y_floor + dy_sub;
+                        
+                        if pixel_x >= 0 && pixel_x < img.width() as i32 && 
+                           pixel_y >= 0 && pixel_y < img.height() as i32 {
+                            let weight = if dx_sub == 0 { 1.0 - x_frac } else { x_frac } *
+                                        if dy_sub == 0 { 1.0 - y_frac } else { y_frac };
+                            let pixel_alpha = (alpha as f32 * weight) as u8;
+                            
+                            if pixel_alpha > 0 {
+                                let pixel = img.get_pixel_mut(pixel_x as u32, pixel_y as u32);
+                                let bg = pixel.0;
+                                let fg = [255u8, 0u8, 0u8, pixel_alpha];
+                                
+                                // Alpha混合
+                                let a = fg[3] as f32 / 255.0;
+                                let inv_a = 1.0 - a;
+                                pixel.0 = [
+                                    ((fg[0] as f32 * a + bg[0] as f32 * inv_a) as u8),
+                                    ((fg[1] as f32 * a + bg[1] as f32 * inv_a) as u8),
+                                    ((fg[2] as f32 * a + bg[2] as f32 * inv_a) as u8),
+                                    255,
+                                ];
+                            }
+                        }
                     }
                 }
-            }
-
-            let e2 = 2 * err;
-            if e2 > -dy {
-                err -= dy;
-                x += sx;
-            }
-            if e2 < dx {
-                err += dx;
-                y += sy;
             }
         }
     }
@@ -386,30 +421,101 @@ impl ImageProcessor {
     }
 
     fn draw_arrow_head_static(img: &mut RgbaImage, x1: i32, y1: i32, x2: i32, y2: i32) {
-        let arrow_size = 15.0;
+        // 计算箭头长度，根据线段长度动态调整箭头大小
+        let line_length = (((x2 - x1).pow(2) + (y2 - y1).pow(2)) as f32).sqrt();
+        let arrow_size = (line_length * 0.15).max(15.0).min(50.0); // 箭头大小为线段的15%，最小15，最大50
+        let arrow_angle = 0.35; // 箭头张角
+        
         let angle = (y2 as f32 - y1 as f32).atan2(x2 as f32 - x1 as f32);
 
         let points = [
             (x2, y2),
             (
-                (x2 as f32 - arrow_size * (angle - 0.5).cos()) as i32,
-                (y2 as f32 - arrow_size * (angle - 0.5).sin()) as i32
+                (x2 as f32 - arrow_size * (angle - arrow_angle).cos()) as i32,
+                (y2 as f32 - arrow_size * (angle - arrow_angle).sin()) as i32
             ),
             (
-                (x2 as f32 - arrow_size * (angle + 0.5).cos()) as i32,
-                (y2 as f32 - arrow_size * (angle + 0.5).sin()) as i32
+                (x2 as f32 - arrow_size * (angle + arrow_angle).cos()) as i32,
+                (y2 as f32 - arrow_size * (angle + arrow_angle).sin()) as i32
             ),
         ];
 
+        // 填充箭头（使用抗锯齿）- 先填充再绘制边缘以确保完整
+        Self::fill_triangle_antialiased(img, points[0], points[1], points[2], Rgba([255, 0, 0, 255]));
+        
+        // 绘制箭头边缘加强效果
         Self::draw_line_static(img, points[0].0, points[0].1, points[1].0, points[1].1);
-        Self::draw_line_static(img, points[1].0, points[1].1, points[2].0, points[2].1);
-        Self::draw_line_static(img, points[2].0, points[2].1, points[0].0, points[0].1);
-
-        Self::fill_triangle_static(img, points[0], points[1], points[2], Rgba([255, 0, 0, 255]));
+        Self::draw_line_static(img, points[0].0, points[0].1, points[2].0, points[2].1);
     }
 
     fn draw_arrow_head(&self, img: &mut RgbaImage, x1: i32, y1: i32, x2: i32, y2: i32) {
         Self::draw_arrow_head_static(img, x1, y1, x2, y2);
+    }
+
+    fn fill_triangle_antialiased(img: &mut RgbaImage, p0: (i32, i32), p1: (i32, i32), p2: (i32, i32), color: Rgba<u8>) {
+        let (width, height) = (img.width() as i32, img.height() as i32);
+        
+        let min_x = p0.0.min(p1.0).min(p2.0).max(0);
+        let max_x = p0.0.max(p1.0).max(p2.0).min(width - 1);
+        let min_y = p0.1.min(p1.1).min(p2.1).max(0);
+        let max_y = p0.1.max(p1.1).max(p2.1).min(height - 1);
+
+        // 使用超采样进行抗锯齿
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                let mut coverage = 0.0;
+                let samples = 4; // 4x4超采样
+                
+                // 对每个像素进行多次采样
+                for sy in 0..samples {
+                    for sx in 0..samples {
+                        let sample_x = x as f32 + (sx as f32 + 0.5) / samples as f32;
+                        let sample_y = y as f32 + (sy as f32 + 0.5) / samples as f32;
+                        
+                        if Self::point_in_triangle_float(
+                            (sample_x, sample_y),
+                            (p0.0 as f32, p0.1 as f32),
+                            (p1.0 as f32, p1.1 as f32),
+                            (p2.0 as f32, p2.1 as f32)
+                        ) {
+                            coverage += 1.0;
+                        }
+                    }
+                }
+                
+                coverage /= (samples * samples) as f32;
+                
+                if coverage > 0.0 {
+                    let pixel = img.get_pixel_mut(x as u32, y as u32);
+                    let bg = pixel.0;
+                    let alpha = (color[3] as f32 * coverage) as u8;
+                    let a = alpha as f32 / 255.0;
+                    let inv_a = 1.0 - a;
+                    
+                    pixel.0 = [
+                        ((color[0] as f32 * a + bg[0] as f32 * inv_a) as u8),
+                        ((color[1] as f32 * a + bg[1] as f32 * inv_a) as u8),
+                        ((color[2] as f32 * a + bg[2] as f32 * inv_a) as u8),
+                        255,
+                    ];
+                }
+            }
+        }
+    }
+
+    fn point_in_triangle_float(p: (f32, f32), p0: (f32, f32), p1: (f32, f32), p2: (f32, f32)) -> bool {
+        let sign = |p1: (f32, f32), p2: (f32, f32), p3: (f32, f32)| -> f32 {
+            (p1.0 - p3.0) * (p2.1 - p3.1) - (p2.0 - p3.0) * (p1.1 - p3.1)
+        };
+
+        let d1 = sign(p, p0, p1);
+        let d2 = sign(p, p1, p2);
+        let d3 = sign(p, p2, p0);
+
+        let has_neg = (d1 < 0.0) || (d2 < 0.0) || (d3 < 0.0);
+        let has_pos = (d1 > 0.0) || (d2 > 0.0) || (d3 > 0.0);
+
+        !(has_neg && has_pos)
     }
 
     fn fill_triangle_static(img: &mut RgbaImage, p0: (i32, i32), p1: (i32, i32), p2: (i32, i32), color: Rgba<u8>) {

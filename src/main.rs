@@ -36,7 +36,7 @@ impl Application for ImageEditorState {
         let top_bar: Element<Message> = Element::from(
             container(
                 row![
-                    text("🖼️ 图片工具").size(16),
+                    text("图片工具").size(16),
                     Space::with_width(Length::Fill),
                     button(
                         if self.is_local_mosaic_active {
@@ -254,7 +254,7 @@ impl Application for ImageEditorState {
         } else {
             let empty_state = container(
                 column![
-                    text("📁 未加载图片").size(14),
+                    text("未加载图片").size(14),
                     text("点击'打开'选择图片").size(12),
                     Space::with_height(8),
                     text("支持格式: PNG, JPEG, BMP, GIF").size(10),
@@ -342,7 +342,7 @@ impl Application for ImageEditorState {
                     if self.is_local_mosaic_active {
                         Element::from(
                             row![
-                                text("🖱️ 局部马赛克模式").size(11)
+                                text("局部马赛克模式").size(11)
                                     .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2))),
                                 Space::with_width(8),
                                 text(format!("半径:{}px 强度:{:.1}",
@@ -353,12 +353,12 @@ impl Application for ImageEditorState {
                         )
                     } else if self.is_arrow_mode_active {
                         Element::from(
-                            text("🖱️ 箭头模式").size(11)
+                            text("箭头模式").size(11)
                                 .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2)))
                         )
                     } else if self.is_setting_arrow {
                         Element::from(
-                            text("🖱️ 正在设置箭头...").size(11)
+                            text("正在设置箭头...").size(11)
                                 .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2)))
                         )
                     } else {
