@@ -48,8 +48,7 @@ pub struct ImageEditorState {
     pub arrow_start_y: String,
     pub arrow_end_x: String,
     pub arrow_end_y: String,
-    pub show_brush_preview: bool,          // 是否显示笔刷预览
-    pub brush_preview_position: Option<(u32, u32)>, // 笔刷预览位置
+    pub cursor_size: f32,                 // 光标大小
 }
 
 impl ImageEditorState {
@@ -72,8 +71,7 @@ impl ImageEditorState {
             arrow_start_y: "100".to_string(),
             arrow_end_x: "200".to_string(),
             arrow_end_y: "200".to_string(),
-            show_brush_preview: false,
-            brush_preview_position: None,
+            cursor_size: 20.0,
         }
     }
 
@@ -85,7 +83,6 @@ impl ImageEditorState {
         match message {
             OpenImage => {
                 self.status_message = "正在打开文件对话框...".to_string();
-                self.show_brush_preview = false;
                 Command::perform(
                     async {
                         let file = AsyncFileDialog::new()
@@ -151,8 +148,7 @@ impl ImageEditorState {
                 self.arrow_start_y = "100".to_string();
                 self.arrow_end_x = "200".to_string();
                 self.arrow_end_y = "200".to_string();
-                self.show_brush_preview = false;
-                self.brush_preview_position = None;
+                self.cursor_size = 20.0;
                 self.image_info = "新建图片 (800x600)".to_string();
                 self.status_message = "已创建新图片".to_string();
                 Command::none()
@@ -176,8 +172,7 @@ impl ImageEditorState {
                         self.arrow_start_y = "100".to_string();
                         self.arrow_end_x = "200".to_string();
                         self.arrow_end_y = "200".to_string();
-                        self.show_brush_preview = false;
-                        self.brush_preview_position = None;
+                        self.cursor_size = 20.0;
 
                         if let Some(proc) = &self.processor {
                             let (width, height) = proc.dimensions();
@@ -211,11 +206,9 @@ impl ImageEditorState {
 
             ToggleLocalMosaicMode => {
                 self.is_local_mosaic_active = !self.is_local_mosaic_active;
-                self.show_brush_preview = self.is_local_mosaic_active;
                 self.status_message = if self.is_local_mosaic_active {
                     "局部马赛克模式已激活 - 在图片上拖动鼠标涂抹".to_string()
                 } else {
-                    self.show_brush_preview = false;
                     "局部马赛克模式已禁用".to_string()
                 };
                 Command::none()
@@ -250,10 +243,9 @@ impl ImageEditorState {
             }
 
             MouseMoved(x, y) => {
-                // 更新笔刷预览位置
+                // 更新光标大小 based on brush settings
                 if self.is_local_mosaic_active {
-                    self.show_brush_preview = true;
-                    self.brush_preview_position = Some((x, y));
+                    self.cursor_size = self.brush_radius as f32 * 2.0; // Diameter
                 }
 
                 if self.is_local_mosaic_active && self.is_drawing_local_mosaic {
@@ -403,7 +395,6 @@ impl ImageEditorState {
                     self.brush_path.clear();
                     self.is_drawing_local_mosaic = false;
                     self.is_local_mosaic_active = false;
-                    self.show_brush_preview = false;
                     self.arrow_start = None;
                     self.arrow_end = None;
                     self.is_setting_arrow = false;

@@ -104,15 +104,6 @@ impl Application for ImageEditorState {
                     ),
 
 
-                    container(
-                        canvas::Canvas::new(BrushSizePreview {
-                            radius: self.brush_radius,
-                            intensity: self.brush_intensity,
-                        })
-                        .width(Length::Fixed(180.0))
-                        .height(Length::Fixed(40.0))
-                    )
-                    .padding([5, 0]),
 
                     Space::with_height(8),
 
@@ -135,12 +126,6 @@ impl Application for ImageEditorState {
                             text("当前笔刷:").size(12),
                             text(format!("半径: {} 像素", self.brush_radius)).size(11),
                             text(format!("强度: {:.1}", self.brush_intensity)).size(11),
-                            if self.show_brush_preview {
-                                text("✅ 笔刷览已开启").size(11)
-                                    .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2)))
-                            } else {
-                                text("笔刷览已关闭").size(11)
-                            },
                         ]
                         .spacing(2)
                     ),
@@ -154,8 +139,6 @@ impl Application for ImageEditorState {
                             text("1. 在图片上按下鼠标").size(10),
                             text("2. 拖动鼠标进行涂抹").size(10),
                             text("3. 松开鼠标结束").size(10),
-                            Space::with_height(4),
-                            text("💡 提示: 鼠标悬停可查看笔刷大小").size(10),
                         ]
                         .spacing(2)
                     } else {
@@ -320,12 +303,6 @@ impl Application for ImageEditorState {
                                         row![
                                             text("局部马赛克模式").size(11)
                                                 .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2))),
-                                            Space::with_width(4),
-                                            if self.show_brush_preview {
-                                                text("(览中)").size(10)
-                                            } else {
-                                                text("").size(10)
-                                            },
                                         ]
                                         .align_items(Alignment::Center)
                                     )
@@ -363,12 +340,6 @@ impl Application for ImageEditorState {
                                 text(format!("半径:{}px 强度:{:.1}",
                                     self.brush_radius,
                                     self.brush_intensity)).size(11),
-                                if self.show_brush_preview {
-                                    text(" (览中)").size(11)
-                                        .style(iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2)))
-                                } else {
-                                    text("").size(11)
-                                },
                             ]
                             .align_items(Alignment::Center)
                         )
@@ -407,86 +378,9 @@ impl Application for ImageEditorState {
     fn theme(&self) -> Theme {
         Theme::Light
     }
+
 }
 
-// 笔刷大小览组件
-struct BrushSizePreview {
-    radius: u32,
-    intensity: f32,
-}
-
-impl<Message> canvas::Program<Message> for BrushSizePreview {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-
-        let center_x = bounds.width / 2.0;
-        let center_y = bounds.height / 2.0;
-        let center = Point::new(center_x, center_y);
-
-        // 计算览半径（限制在边界内）
-        let preview_radius = (self.radius as f32).min(bounds.width / 2.5);
-
-        // 绘制背景
-        let bg_color = Color::from_rgba(0.9, 0.9, 0.9, 0.5);
-        frame.fill_rectangle(Point::new(0.0, 0.0), bounds.size(), bg_color);
-
-        // 绘制笔刷览
-        let outer_color = Color::from_rgba(0.2, 0.6, 0.2, 0.5);
-        frame.fill(
-            &canvas::Path::circle(center, preview_radius),  // 添加 &
-            outer_color,
-        );
-
-        // 根据强度绘制内圈
-        let inner_alpha = 0.3 + self.intensity * 0.4;
-        let inner_color = Color::from_rgba(0.2, 0.8, 0.2, inner_alpha);
-        let inner_radius = preview_radius * 0.7;
-        frame.fill(
-            &canvas::Path::circle(center, inner_radius),  // 添加 &
-            inner_color,
-        );
-
-        // 绘制中心点
-        let center_color = Color::from_rgb(0.0, 0.5, 0.0);
-        frame.fill(
-            &canvas::Path::circle(center, 2.0),  // 添加 &
-            center_color,
-        );
-
-        // 绘制直径线
-        let line_color = Color::from_rgb(0.0, 0.5, 0.0);
-        let line_path = canvas::Path::new(|path| {
-            path.move_to(Point::new(center.x - preview_radius, center.y));
-            path.line_to(Point::new(center.x + preview_radius, center.y));
-        });
-        frame.stroke(&line_path, canvas::Stroke::default().with_color(line_color).with_width(1.0));
-
-        // 绘制半径标注
-        let text_color = Color::from_rgb(0.0, 0.5, 0.0);
-        let text_content = format!("直径: {}px", self.radius * 2);
-        let text_point = Point::new(center_x, bounds.height - 5.0);
-        frame.fill_text(canvas::Text {
-            content: text_content,
-            position: text_point,
-            color: text_color,
-            size: 10.0.into(),
-            horizontal_alignment: iced::alignment::Horizontal::Center,
-            vertical_alignment: iced::alignment::Vertical::Bottom,
-            ..canvas::Text::default()
-        });
-
-        vec![frame.into_geometry()]
-    }
-}
 
 fn main() -> iced::Result {
     // 初始化日志
