@@ -1849,8 +1849,10 @@ dependencies = [
  "iced",
  "image 0.25.9",
  "log",
+ "once_cell",
  "parking_lot 0.12.5",
  "rfd",
+ "thiserror 1.0.69",
  "tokio",
 ]
 

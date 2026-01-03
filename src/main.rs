@@ -287,9 +287,10 @@ impl Application for ImageEditorState {
                                 Space::with_height(4),
                                 text(&self.image_info).size(11),
                                 if let Some(processor) = &self.processor {
+                                    let (width, height) = processor.dimensions();
                                     text(format!("尺寸: {}x{}",
-                                        processor.image_buffer.width(),
-                                        processor.image_buffer.height()
+                                        width,
+                                        height
                                     )).size(11)
                                 } else {
                                     text("尺寸: -").size(11)
