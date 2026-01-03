@@ -23,6 +23,7 @@ once_cell = "1.19"
 iced = { version = "0.12", default-features = false, features = ["image", "tokio", "multi-window", "canvas"] }
 
 # 添加新的依赖
+rayon = "1.10"
 parking_lot = "0.12"  # 用于线程安全的日志收集
 chrono = "0.4"        # 用于时间戳
 euclid = "0.22"       # 用于几何计算

@@ -15,6 +15,7 @@ pub enum Message {
     MouseReleased,
     UpdateBrushRadius(u32),
     UpdateBrushIntensity(f32),
+    UpdateArrowWidth(f32),
     MouseMoved(iced::Point),
     OnMouseHold,
     StartArrowMode,
@@ -38,6 +39,7 @@ pub struct ImageEditorState {
     pub is_arrow_mode_active: bool,
     pub brush_radius: u32,
     pub brush_intensity: f32,
+    pub arrow_width: f32,
     pub is_drawing_local_mosaic: bool,
     pub is_drawing_arrow: bool,
     pub arrow_end: Option<(u32, u32)>,
@@ -81,6 +83,7 @@ impl ImageEditorState {
             is_arrow_mode_active: false,
             brush_radius: 20,
             brush_intensity: 0.7,
+            arrow_width: 6.0,
             is_drawing_local_mosaic: false,
             is_drawing_arrow: false,
             arrow_end: None,
@@ -407,8 +410,17 @@ impl ImageEditorState {
             }
 
             UpdateBrushIntensity(intensity) => {
-                self.brush_intensity = intensity.clamp(0.0, 1.0);
+                self.brush_intensity = intensity.clamp(0.1, 1.0);
                 self.status_message = format!("笔刷强度: {:.1}", self.brush_intensity);
+                Command::none()
+            }
+
+            UpdateArrowWidth(width) => {
+                self.arrow_width = width.clamp(1.0, 20.0);
+                if let Some(processor) = &mut self.processor {
+                    processor.set_arrow_width(self.arrow_width);
+                }
+                self.status_message = format!("箭头宽度: {:.1}px", self.arrow_width);
                 Command::none()
             }
 

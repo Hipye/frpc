@@ -9,6 +9,10 @@
 use image::{ImageBuffer, Rgba, RgbaImage, open};
 use iced::widget::image::Handle as ImageHandle;
 use thiserror::Error;
+use rayon::prelude::*;
+use std::sync::{Arc, Mutex};
+
+const MULTI_THREAD_THRESHOLD: u32 = 1_000_000;
 
 /// 图像处理器错误类型
 #[derive(Debug, Error)]
@@ -93,6 +97,7 @@ pub struct ImageProcessor {
     original_buffer: ImageBuffer<Rgba<u8>, Vec<u8>>,
     arrows: Vec<((u32, u32), (u32, u32))>,
     mosaic_cache: Option<MosaicCache>,
+    arrow_width: f32,
 }
 
 impl ImageProcessor {
@@ -120,6 +125,7 @@ impl ImageProcessor {
             original_buffer,
             arrows: Vec::new(),
             mosaic_cache: None,
+            arrow_width: 6.0,
         }
     }
 
@@ -153,6 +159,7 @@ impl ImageProcessor {
             original_buffer,
             arrows: Vec::new(),
             mosaic_cache: None,
+            arrow_width: 6.0,
         })
     }
 
@@ -181,9 +188,6 @@ impl ImageProcessor {
         // 获取图像尺寸
         let (width, height) = self.dimensions();
         
-        // 创建源缓冲区引用，避免多次克隆
-        let src_buffer = &self.image_buffer;
-        
         // 预计算所有路径点的最大影响区域
         let mut total_affected = Rect::new(width, height, 0, 0);
         for &(x, y) in path {
@@ -197,22 +201,141 @@ impl ImageProcessor {
         if total_affected.width > 0 && total_affected.height > 0 {
             // 创建缓存以提高性能
             let mut cache = MosaicCache::new(total_affected, block_size);
-            self.fill_mosaic_cache(&mut cache, src_buffer);
+            self.fill_mosaic_cache(&mut cache, &self.image_buffer);
             
-            // 对每个路径点应用马赛克
-            for &(center_x, center_y) in path {
-                if center_x < width && center_y < height {
-                    self.apply_mosaic_from_cache(
-                        &cache, 
-                        (center_x, center_y), 
-                        radius, 
-                        intensity
-                    );
-                }
-            }
+            // 优化：一次性应用所有路径点的马赛克效果
+            self.apply_mosaic_path_optimized(&cache, path, radius, intensity);
             
             self.mosaic_cache = Some(cache);
         }
+    }
+
+    /// 优化的大规模马赛克应用
+    fn apply_mosaic_path_optimized(&mut self, cache: &MosaicCache, path: &[(u32, u32)], radius: u32, intensity: f32) {
+        let block_size = cache.block_size;
+        let region = cache.region;
+        let (img_width, img_height) = self.dimensions();
+        let use_multi_thread = (img_width * img_height) > MULTI_THREAD_THRESHOLD;
+        
+        let block_count_x = (region.width + block_size - 1) / block_size;
+        let block_count_y = (region.height + block_size - 1) / block_size;
+        let radius_f32 = radius as f32;
+        
+        // 将路径点转换为 f32 以减少循环内的开销
+        let path_f32: Vec<(f32, f32)> = path.iter()
+            .map(|&(x, y)| (x as f32, y as f32))
+            .collect();
+
+        if use_multi_thread {
+            let buffer_arc = Arc::new(Mutex::new(&mut self.image_buffer));
+            
+            (0..block_count_y).into_par_iter().for_each(|block_y| {
+                for block_x in 0..block_count_x {
+                    let block_idx = (block_y * block_count_x + block_x) as usize;
+                    let avg_color = &cache.average_colors[block_idx];
+                    
+                    let block_start_x = region.x + block_x * block_size;
+                    let block_start_y = region.y + block_y * block_size;
+                    
+                    let block_center_x = block_start_x as f32 + block_size as f32 / 2.0;
+                    let block_center_y = block_start_y as f32 + block_size as f32 / 2.0;
+                    
+                    // 找到最近的路径点或计算累积影响
+                    let mut max_blend = 0.0f32;
+                    for &(px, py) in &path_f32 {
+                        let dx = block_center_x - px;
+                        let dy = block_center_y - py;
+                        let dist_sq = dx * dx + dy * dy;
+                        
+                        if dist_sq <= radius_f32 * radius_f32 {
+                            let distance = dist_sq.sqrt();
+                            let distance_factor = 1.0 - (distance / radius_f32);
+                            let blend = intensity * distance_factor * distance_factor;
+                            if blend > max_blend {
+                                max_blend = blend;
+                            }
+                        }
+                    }
+                    
+                    if max_blend <= 0.01 {
+                        continue;
+                    }
+                    
+                    let block_end_x = (block_start_x + block_size).min(region.x + region.width);
+                    let block_end_y = (block_start_y + block_size).min(region.y + region.height);
+                    
+                    // 批量锁定并操作像素
+                    let mut buffer = buffer_arc.lock().unwrap();
+                    for y in block_start_y..block_end_y {
+                        for x in block_start_x..block_end_x {
+                            let pixel = buffer.get_pixel(x, y);
+                            let blended = Self::blend_pixels_static(pixel, avg_color, max_blend);
+                            buffer.put_pixel(x, y, blended);
+                        }
+                    }
+                }
+            });
+        } else {
+            for block_y in 0..block_count_y {
+                for block_x in 0..block_count_x {
+                    let block_idx = (block_y * block_count_x + block_x) as usize;
+                    let avg_color = &cache.average_colors[block_idx];
+                    
+                    let block_start_x = region.x + block_x * block_size;
+                    let block_start_y = region.y + block_y * block_size;
+                    
+                    let block_center_x = block_start_x as f32 + block_size as f32 / 2.0;
+                    let block_center_y = block_start_y as f32 + block_size as f32 / 2.0;
+                    
+                    let mut max_blend = 0.0f32;
+                    for &(px, py) in &path_f32 {
+                        let dx = block_center_x - px;
+                        let dy = block_center_y - py;
+                        let dist_sq = dx * dx + dy * dy;
+                        
+                        if dist_sq <= radius_f32 * radius_f32 {
+                            let distance = dist_sq.sqrt();
+                            let distance_factor = 1.0 - (distance / radius_f32);
+                            let blend = intensity * distance_factor * distance_factor;
+                            if blend > max_blend {
+                                max_blend = blend;
+                            }
+                        }
+                    }
+                    
+                    if max_blend <= 0.01 {
+                        continue;
+                    }
+                    
+                    let block_end_x = (block_start_x + block_size).min(region.x + region.width);
+                    let block_end_y = (block_start_y + block_size).min(region.y + region.height);
+                    
+                    for y in block_start_y..block_end_y {
+                        for x in block_start_x..block_end_x {
+                            let pixel = self.image_buffer.get_pixel(x, y);
+                            let blended = Self::blend_pixels_static(pixel, avg_color, max_blend);
+                            self.image_buffer.put_pixel(x, y, blended);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 静态版本的像素混合，用于并行处理
+    fn blend_pixels_static(original: &Rgba<u8>, mosaic: &Rgba<u8>, factor: f32) -> Rgba<u8> {
+        let factor = factor.clamp(0.0, 1.0);
+        let inv_factor = 1.0 - factor;
+        
+        let [or, og, ob, oa] = original.0;
+        let [mr, mg, mb, ma] = mosaic.0;
+        
+        Rgba([
+            ((or as f32 * inv_factor + mr as f32 * factor) as u8).min(255),
+            ((og as f32 * inv_factor + mg as f32 * factor) as u8).min(255),
+            ((ob as f32 * inv_factor + mb as f32 * factor) as u8).min(255),
+            ((oa as f32 * inv_factor + ma as f32 * factor) as u8).min(255),
+        ])
     }
     
     /// 计算马赛克块大小
@@ -261,18 +384,24 @@ impl ImageProcessor {
     fn fill_mosaic_cache(&self, cache: &mut MosaicCache, src_buffer: &ImageBuffer<Rgba<u8>, Vec<u8>>) {
         let block_size = cache.block_size;
         let region = cache.region;
+        let (img_width, img_height) = self.dimensions();
+        let use_multi_thread = (img_width * img_height) > MULTI_THREAD_THRESHOLD;
         
         let block_count_x = (region.width + block_size - 1) / block_size;
+        let block_count_y = (region.height + block_size - 1) / block_size;
         
-        for block_y in 0..((region.height + block_size - 1) / block_size) {
-            for block_x in 0..block_count_x {
+        if use_multi_thread {
+            // 使用 Rayon 进行并行处理
+            cache.average_colors.par_iter_mut().enumerate().for_each(|(idx, avg_color)| {
+                let block_y = idx as u32 / block_count_x;
+                let block_x = idx as u32 % block_count_x;
+                
                 let start_x = region.x + block_x * block_size;
                 let start_y = region.y + block_y * block_size;
                 
                 let end_x = (start_x + block_size).min(region.x + region.width);
                 let end_y = (start_y + block_size).min(region.y + region.height);
                 
-                // 计算区块平均颜色
                 let (mut r_sum, mut g_sum, mut b_sum, mut a_sum) = (0u32, 0u32, 0u32, 0u32);
                 let mut count = 0u32;
                 
@@ -289,88 +418,59 @@ impl ImageProcessor {
                 }
                 
                 if count > 0 {
-                    let idx = (block_y * block_count_x + block_x) as usize;
-                    cache.average_colors[idx] = Rgba([
+                    *avg_color = Rgba([
                         (r_sum / count) as u8,
                         (g_sum / count) as u8,
                         (b_sum / count) as u8,
                         (a_sum / count) as u8,
                     ]);
                 }
-            }
-        }
-    }
-    
-    /// 从缓存应用马赛克
-    fn apply_mosaic_from_cache(&mut self, cache: &MosaicCache, center: (u32, u32), radius: u32, intensity: f32) {
-        let (center_x, center_y) = center;
-        let block_size = cache.block_size;
-        let region = cache.region;
-        
-        let block_count_x = (region.width + block_size - 1) / block_size;
-        let radius_f32 = radius as f32;
-        let center_x_f32 = center_x as f32;
-        let center_y_f32 = center_y as f32;
-        
-        for block_y in 0..((region.height + block_size - 1) / block_size) {
-            for block_x in 0..block_count_x {
-                let block_idx = (block_y * block_count_x + block_x) as usize;
-                let avg_color = &cache.average_colors[block_idx];
-                
-                let block_start_x = region.x + block_x * block_size;
-                let block_start_y = region.y + block_y * block_size;
-                let block_end_x = (block_start_x + block_size).min(region.x + region.width);
-                let block_end_y = (block_start_y + block_size).min(region.y + region.height);
-                
-                // 计算区块中心到笔刷中心的距离
-                let block_center_x = block_start_x as f32 + block_size as f32 / 2.0;
-                let block_center_y = block_start_y as f32 + block_size as f32 / 2.0;
-                
-                let dx = block_center_x - center_x_f32;
-                let dy = block_center_y - center_y_f32;
-                let distance = (dx * dx + dy * dy).sqrt();
-                
-                if distance > radius_f32 {
-                    continue;
-                }
-                
-                // 计算混合因子（高斯衰减）
-                let distance_factor = 1.0 - (distance / radius_f32).min(1.0);
-                let blend_factor = intensity * distance_factor * distance_factor; // 二次衰减更平滑
-                
-                if blend_factor <= 0.01 {
-                    continue;
-                }
-                
-                // 应用马赛克到区块内每个像素
-                for y in block_start_y..block_end_y {
-                    for x in block_start_x..block_end_x {
-                        let pixel = self.image_buffer.get_pixel(x, y);
-                        let blended = self.blend_pixels_optimized(pixel, avg_color, blend_factor);
-                        self.image_buffer.put_pixel(x, y, blended);
+            });
+        } else {
+            // 串行处理
+            for block_y in 0..block_count_y {
+                for block_x in 0..block_count_x {
+                    let start_x = region.x + block_x * block_size;
+                    let start_y = region.y + block_y * block_size;
+                    
+                    let end_x = (start_x + block_size).min(region.x + region.width);
+                    let end_y = (start_y + block_size).min(region.y + region.height);
+                    
+                    let (mut r_sum, mut g_sum, mut b_sum, mut a_sum) = (0u32, 0u32, 0u32, 0u32);
+                    let mut count = 0u32;
+                    
+                    for y in start_y..end_y {
+                        for x in start_x..end_x {
+                            let pixel = src_buffer.get_pixel(x, y);
+                            let [r, g, b, a] = pixel.0;
+                            r_sum += r as u32;
+                            g_sum += g as u32;
+                            b_sum += b as u32;
+                            a_sum += a as u32;
+                            count += 1;
+                        }
+                    }
+                    
+                    if count > 0 {
+                        let idx = (block_y * block_count_x + block_x) as usize;
+                        cache.average_colors[idx] = Rgba([
+                            (r_sum / count) as u8,
+                            (g_sum / count) as u8,
+                            (b_sum / count) as u8,
+                            (a_sum / count) as u8,
+                        ]);
                     }
                 }
             }
         }
     }
     
-    /// 优化的像素混合函数（使用查表和整数运算）
-    fn blend_pixels_optimized(&self, original: &Rgba<u8>, mosaic: &Rgba<u8>, factor: f32) -> Rgba<u8> {
-        let factor = factor.clamp(0.0, 1.0);
-        let inv_factor = 1.0 - factor;
-        
-        let [or, og, ob, oa] = original.0;
-        let [mr, mg, mb, ma] = mosaic.0;
-        
-        // 使用整数运算和查表
-        let r = ((or as f32 * inv_factor + mr as f32 * factor) as u8).min(255);
-        let g = ((og as f32 * inv_factor + mg as f32 * factor) as u8).min(255);
-        let b = ((ob as f32 * inv_factor + mb as f32 * factor) as u8).min(255);
-        let a = ((oa as f32 * inv_factor + ma as f32 * factor) as u8).min(255);
-        
-        Rgba([r, g, b, a])
+    /// 设置箭头宽度 (1-20px)
+    pub fn set_arrow_width(&mut self, width: f32) {
+        self.arrow_width = width.clamp(1.0, 20.0);
+        self.redraw_all_arrows();
     }
-    
+
     /// 绘制箭头
     pub fn draw_arrow(&mut self, start: (u32, u32), end: (u32, u32)) {
         // 验证坐标
@@ -388,22 +488,84 @@ impl ImageProcessor {
         // 恢复原始图像
         self.image_buffer = self.original_buffer.clone();
         
+        // 克隆箭头列表以避免借用检查器错误
+        let arrows = self.arrows.clone();
+        
         // 绘制所有箭头
-        for &(start, end) in &self.arrows {
-            Self::draw_arrow_to_image(&mut self.image_buffer, start, end);
+        for (start, end) in arrows {
+            self.draw_arrow_to_image_internal(start, end);
         }
     }
     
-    /// 在图像上绘制箭头
-    fn draw_arrow_to_image(img: &mut RgbaImage, start: (u32, u32), end: (u32, u32)) {
+    /// 在图像上绘制箭头 (内部调用)
+    fn draw_arrow_to_image_internal(&mut self, start: (u32, u32), end: (u32, u32)) {
         let (x1, y1) = (start.0 as i32, start.1 as i32);
         let (x2, y2) = (end.0 as i32, end.1 as i32);
         
-        // 绘制线
-        Self::draw_line_antialiased(img, x1, y1, x2, y2);
+        let dx = (x2 - x1) as f32;
+        let dy = (y2 - y1) as f32;
+        let length = (dx * dx + dy * dy).sqrt();
+        
+        if length < 5.0 {
+            return;
+        }
+
+        // 箭头大小根据线宽动态调整
+        let arrow_size = (self.arrow_width * 3.0).max(10.0).min(length * 0.4).min(40.0);
+        
+        // 缩短线条，使其不超出箭头头部
+        // 线条结束在箭头头部的 1/3 处，这样可以被箭头头部完美覆盖
+        let shorten_len = arrow_size * 0.5;
+        let line_end_x = x2 as f32 - (dx / length) * shorten_len;
+        let line_end_y = y2 as f32 - (dy / length) * shorten_len;
+        
+        // 绘制粗线
+        self.draw_thick_line_antialiased(x1, y1, line_end_x as i32, line_end_y as i32, self.arrow_width);
         
         // 绘制箭头头部
-        Self::draw_arrow_head_antialiased(img, x1, y1, x2, y2);
+        Self::draw_arrow_head_antialiased(&mut self.image_buffer, x1, y1, x2, y2, self.arrow_width);
+    }
+    
+    /// 绘制抗锯齿粗线
+    pub fn draw_thick_line_antialiased(&mut self, x1: i32, y1: i32, x2: i32, y2: i32, width: f32) {
+        if width <= 1.0 {
+            Self::draw_line_antialiased(&mut self.image_buffer, x1, y1, x2, y2);
+            return;
+        }
+
+        let dx = (x2 - x1) as f32;
+        let dy = (y2 - y1) as f32;
+        let length = (dx * dx + dy * dy).sqrt();
+        
+        if length < 1.0 {
+            return;
+        }
+
+        // 计算法向量
+        let nx = -dy / length;
+        let ny = dx / length;
+        
+        let half_width = width / 2.0;
+        
+        // 计算矩形的四个顶点
+        let p1 = (x1 as f32 + nx * half_width, y1 as f32 + ny * half_width);
+        let p2 = (x1 as f32 - nx * half_width, y1 as f32 - ny * half_width);
+        let p3 = (x2 as f32 - nx * half_width, y2 as f32 - ny * half_width);
+        let p4 = (x2 as f32 + nx * half_width, y2 as f32 + ny * half_width);
+        
+        let color = Rgba([255, 0, 0, 255]);
+        
+        // 填充两个三角形组成的矩形
+        Self::fill_triangle_antialiased(&mut self.image_buffer, 
+            (p1.0 as i32, p1.1 as i32), 
+            (p2.0 as i32, p2.1 as i32), 
+            (p3.0 as i32, p3.1 as i32), 
+            color);
+        Self::fill_triangle_antialiased(&mut self.image_buffer, 
+            (p1.0 as i32, p1.1 as i32), 
+            (p3.0 as i32, p3.1 as i32), 
+            (p4.0 as i32, p4.1 as i32), 
+            color);
     }
     
     /// 绘制抗锯齿直线（Bresenham算法改进版）
@@ -415,7 +577,6 @@ impl ImageProcessor {
             return;
         }
         
-        let line_width = 3.0;
         let color = Rgba([255, 0, 0, 255]);
         
         // 使用Wu's抗锯齿直线算法
@@ -459,20 +620,21 @@ impl ImageProcessor {
     }
     
     /// 绘制抗锯齿箭头头部
-    fn draw_arrow_head_antialiased(img: &mut RgbaImage, x1: i32, y1: i32, x2: i32, y2: i32) {
+    fn draw_arrow_head_antialiased(img: &mut RgbaImage, x1: i32, y1: i32, x2: i32, y2: i32, line_width: f32) {
         let dx = (x2 - x1) as f32;
         let dy = (y2 - y1) as f32;
         let length = (dx * dx + dy * dy).sqrt();
         
-        if length < 10.0 {
+        if length < 5.0 {
             return;
         }
         
-        let arrow_size = (length * 0.2).max(10.0).min(30.0);
+        // 箭头大小根据线宽动态调整
+        let arrow_size = (line_width * 3.0).max(10.0).min(length * 0.4).min(40.0);
         let angle = dy.atan2(dx);
         
         // 箭头角度
-        let arrow_angle = std::f32::consts::PI / 6.0; // 30度
+        let arrow_angle = std::f32::consts::PI / 5.0; // 36度，更美观
         
         // 计算箭头三个顶点
         let points = [
@@ -488,7 +650,7 @@ impl ImageProcessor {
         ];
         
         // 填充箭头三角形
-        Self::fill_triangle_antialiased(img, points[0], points[1], points[2], Rgba([255, 0, 0, 200]));
+        Self::fill_triangle_antialiased(img, points[0], points[1], points[2], Rgba([255, 0, 0, 255]));
     }
     
     /// 绘制抗锯齿像素
@@ -614,7 +776,7 @@ impl ImageProcessor {
     /// 添加箭头
     pub fn add_arrow(&mut self, start: (u32, u32), end: (u32, u32)) {
         self.arrows.push((start, end));
-        Self::draw_arrow_to_image(&mut self.image_buffer, start, end);
+        self.draw_arrow_to_image_internal(start, end);
     }
     
     /// 检查是否有箭头
@@ -625,7 +787,53 @@ impl ImageProcessor {
     /// 获取带箭头的预览图像
     pub fn get_preview_with_arrow(&self, start: (u32, u32), end: (u32, u32)) -> ImageHandle {
         let mut preview = self.image_buffer.clone();
-        Self::draw_arrow_to_image(&mut preview, start, end);
+        
+        let (x1, y1) = (start.0 as i32, start.1 as i32);
+        let (x2, y2) = (end.0 as i32, end.1 as i32);
+        
+        let dx = (x2 - x1) as f32;
+        let dy = (y2 - y1) as f32;
+        let length = (dx * dx + dy * dy).sqrt();
+        
+        if length >= 5.0 {
+            // 箭头大小根据线宽动态调整
+            let arrow_size = (self.arrow_width * 3.0).max(10.0).min(length * 0.4).min(40.0);
+            
+            // 缩短线条，使其不超出箭头头部
+            let shorten_len = arrow_size * 0.5;
+            let line_end_x = x2 as f32 - (dx / length) * shorten_len;
+            let line_end_y = y2 as f32 - (dy / length) * shorten_len;
+
+            let nx = -dy / length;
+            let ny = dx / length;
+            let half_width = self.arrow_width / 2.0;
+            
+            // 使用缩短后的终点
+            let p1 = (x1 as f32 + nx * half_width, y1 as f32 + ny * half_width);
+            let p2 = (x1 as f32 - nx * half_width, y1 as f32 - ny * half_width);
+            let p3 = (line_end_x - nx * half_width, line_end_y - ny * half_width);
+            let p4 = (line_end_x + nx * half_width, line_end_y + ny * half_width);
+            let color = Rgba([255, 0, 0, 255]);
+            
+            Self::fill_triangle_antialiased(&mut preview, 
+                (p1.0 as i32, p1.1 as i32), 
+                (p2.0 as i32, p2.1 as i32), 
+                (p3.0 as i32, p3.1 as i32), 
+                color);
+            Self::fill_triangle_antialiased(&mut preview, 
+                (p1.0 as i32, p1.1 as i32), 
+                (p3.0 as i32, p3.1 as i32), 
+                (p4.0 as i32, p4.1 as i32), 
+                color);
+        } else if length >= 1.0 {
+            // 太短的线，不画箭头头部
+            Self::draw_line_antialiased(&mut preview, x1, y1, x2, y2);
+        }
+        
+        if length >= 5.0 {
+            // 绘制箭头头部
+            Self::draw_arrow_head_antialiased(&mut preview, x1, y1, x2, y2, self.arrow_width);
+        }
         
         let (width, height) = (preview.width(), preview.height());
         

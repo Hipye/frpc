@@ -1851,6 +1851,7 @@ dependencies = [
  "log",
  "once_cell",
  "parking_lot 0.12.5",
+ "rayon",
  "rfd",
  "thiserror 1.0.69",
  "tokio",

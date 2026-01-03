@@ -204,6 +204,19 @@ impl Application for ImageEditorState {
                         text("终点: 未设置").size(11)
                     },
                     Space::with_height(8),
+                    
+                    // 箭头宽度控制
+                    text("箭头宽度:").size(12),
+                    row![
+                        slider(1.0..=20.0, self.arrow_width, Message::UpdateArrowWidth)
+                            .step(1.0)
+                            .width(Length::Fixed(180.0)),
+                        text(format!("{:.0}px", self.arrow_width)).size(12),
+                    ]
+                    .spacing(8)
+                    .align_items(Alignment::Center),
+
+                    Space::with_height(8),
                     button("清除箭头").on_press(Message::ClearArrow).padding([4, 8]).width(Length::Fixed(100.0)),
                 ]
                 .spacing(4)
