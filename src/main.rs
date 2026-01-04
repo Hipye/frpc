@@ -5,9 +5,11 @@ mod state;
 
 use iced::widget::{
     button, column, container, row, text, slider,
-    scrollable, Space,
+    Space, mouse_area,
 };
-use iced::{Alignment, Application, Command, Element, Length, Settings, Theme, Size, Font};
+use iced::{Alignment, Application, Command, Element, Length, Settings, Subscription, Theme, Size, Font};
+use iced::event::Event;
+use iced::mouse;
 
 use state::{ImageEditorState, Message};
 
@@ -307,30 +309,39 @@ impl Application for ImageEditorState {
                 processor.to_image_handle()
             };
 
-            let image_widget: iced::widget::Image<iced::widget::image::Handle> = 
-                iced::widget::Image::new(handle);
+            // 计算图片显示尺寸
+            // display_scale: 图片内部缩放（用于大图片自动缩小）
+            // user_zoom: 用户通过滚轮设置的缩放
+            let (orig_width, orig_height) = processor.dimensions();
+            let internal_scale = processor.display_scale();
+            let user_zoom = self.user_zoom;
+            let final_scale = internal_scale * user_zoom;
 
-            // 使用MouseArea捕获鼠标事件
-            let interactive = iced::widget::mouse_area(image_widget)
-                .on_press(Message::MousePressed)
-                .on_release(Message::MouseReleased)
-                .on_move(|point| Message::MouseMoved(point));
+            let display_width = orig_width as f32 * final_scale;
+            let display_height = orig_height as f32 * final_scale;
 
-            // 将图片widget包装在container中以便获取布局信息
-            let image_container = container(interactive)
-                .width(Length::Shrink)  // 使用原始图片大小
-                .height(Length::Shrink)
-                .center_x()
-                .center_y()
-                .id(iced::widget::container::Id::new("image-container"));
+            // 创建图片控件 - 使用缩放后的尺寸显示
+            let image_widget = iced::widget::Image::new(handle.clone())
+                .width(Length::Fixed(display_width))
+                .height(Length::Fixed(display_height));
 
-            // 创建滚动区域
-            let scrollable_content = scrollable(image_container)
+            // 使用 MouseArea 包裹图片以捕获鼠标事件
+            // 传递 final_scale 用于坐标转换
+            let scale_for_move = final_scale;
+            let interactive = mouse_area(image_widget)
+                .on_press(Message::MousePressed(final_scale))
+                .on_release(Message::MouseReleased(final_scale))
+                .on_move(move |point| Message::MouseMoved(point, scale_for_move));
+
+            // 居中显示在容器中
+            let image_content = container(interactive)
                 .width(Length::Fill)
-                .height(Length::Fill);
+                .height(Length::Fill)
+                .center_x()
+                .center_y();
 
             Element::from(
-                container(scrollable_content)
+                container(image_content)
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .style(iced::theme::Container::Box)
@@ -479,6 +490,31 @@ impl Application for ImageEditorState {
         Theme::Light
     }
 
+    fn subscription(&self) -> Subscription<Message> {
+        // 监听鼠标滚轮事件
+        // 在 Iced 0.12 中，event::listen() 返回 Subscription<Event>
+        // 我们需要使用 map 来转换为我们的 Message 类型
+        iced::event::listen().map(|event| {
+            if let Event::Mouse(mouse::Event::WheelScrolled { delta }) = event {
+                match delta {
+                    mouse::ScrollDelta::Lines { y, .. } => {
+                        // y > 0: 向上滚动（放大）
+                        // y < 0: 向下滚动（缩小）
+                        Message::MouseWheel(y)
+                    }
+                    mouse::ScrollDelta::Pixels { y, .. } => {
+                        // 像素滚动需要转换，除以 10 得到类似 lines 的效果
+                        Message::MouseWheel(y / 10.0)
+                    }
+                }
+            } else {
+                // 对于非滚轮事件，返回一个 delta=0 的消息
+                // 在 update 函数中会忽略 delta=0 的情况
+                Message::MouseWheel(0.0)
+            }
+        })
+    }
+
 }
 
 
@@ -503,7 +539,7 @@ fn main() -> iced::Result {
 
     let settings = Settings {
         window: iced::window::Settings {
-            size: Size::new(1000.0, 700.0),  // 稍微加大窗口以适应笔刷览
+            size: Size::new(1200.0, 700.0),  // 增加默认宽度以提供更好的工作空间
             min_size: Some(Size::new(800.0, 600.0)),
             ..Default::default()
         },

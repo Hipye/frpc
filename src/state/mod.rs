@@ -32,6 +32,8 @@ pub struct ImageEditorState {
     pub arrow_end_y: String,
     pub cursor_size: f32,
     pub cursor_offset: (f32, f32),
+    pub current_scale: f32,
+    pub user_zoom: f32,  // 用户自定义缩放因子，1.0 = 原始大小
 
     pub last_mouse_event: Option<MouseEvent>,
     pub image_layout_info: Option<ImageLayoutInfo>,
@@ -68,7 +70,9 @@ impl ImageEditorState {
             arrow_end_x: "200".to_string(),
             arrow_end_y: "200".to_string(),
             cursor_size: 20.0,
-            cursor_offset: (8.0, 8.0),
+            cursor_offset: (0.0, 0.0),
+            current_scale: 1.0,
+            user_zoom: 1.0,
             last_mouse_event: None,
             image_layout_info: None,
             input_manager: image_processor::InputManager::new(structures::DeviceConfig::default()),
@@ -156,7 +160,9 @@ impl ImageEditorState {
                 self.arrow_end_x = "200".to_string();
                 self.arrow_end_y = "200".to_string();
                 self.cursor_size = 20.0;
-                self.cursor_offset = (8.0, 8.0);
+                self.cursor_offset = (0.0, 0.0);
+                self.current_scale = 1.0;
+                self.user_zoom = 1.0;
                 self.last_mouse_event = None;
                 self.image_layout_info = None;
                 self.image_info = "新建图片 (800x600)".to_string();
@@ -185,7 +191,9 @@ impl ImageEditorState {
                         self.arrow_end_x = "200".to_string();
                         self.arrow_end_y = "200".to_string();
                         self.cursor_size = 20.0;
-                        self.cursor_offset = (8.0, 8.0);
+                        self.cursor_offset = (0.0, 0.0);
+                        self.current_scale = 1.0;
+                        self.user_zoom = 1.0;
                         self.last_mouse_event = None;
                         self.image_layout_info = None;
 
@@ -322,7 +330,8 @@ impl ImageEditorState {
                 Command::none()
             }
 
-            MousePressed => {
+            MousePressed(scale) => {
+                self.current_scale = scale;
                 // Get mouse position from last event
                 if let Some(event) = &self.last_mouse_event {
                     let screen_x = event.screen_x;
@@ -371,7 +380,8 @@ impl ImageEditorState {
                 }
             }
 
-            MouseReleased => {
+            MouseReleased(scale) => {
+                self.current_scale = scale;
                 // Get mouse position from last event
                 if let Some(event) = &self.last_mouse_event {
                     let screen_x = event.screen_x;
@@ -414,9 +424,10 @@ impl ImageEditorState {
                 Command::none()
             }
 
-            MouseMoved(point) => {
+            MouseMoved(point, scale) => {
                 let screen_x = point.x;
                 let screen_y = point.y;
+                self.current_scale = scale;
                 
                 let raw_event = MouseEvent {
                     screen_x,
@@ -453,6 +464,45 @@ impl ImageEditorState {
                     } else if self.is_crop_mode_active && self.is_selecting_crop {
                         self.crop_end = Some((img_x, img_y));
                     }
+                }
+
+                Command::none()
+            }
+
+            MouseWheel(delta) => {
+                // 滚轮缩放处理
+                // delta > 0: 向上滚动（放大）
+                // delta < 0: 向下滚动（缩小）
+                // 忽略 delta = 0 的情况（非滚轮事件）
+                if delta == 0.0 {
+                    return Command::none();
+                }
+
+                if let Some(processor) = &self.processor {
+                    let (orig_width, orig_height) = processor.dimensions();
+
+                    // 计算新的用户缩放因子
+                    // 每次滚动改变 10% 的缩放
+                    let zoom_factor = if delta > 0.0 { 1.1 } else { 0.9 };
+                    self.user_zoom *= zoom_factor;
+
+                    // 限制缩放范围：0.1x 到 5x
+                    self.user_zoom = self.user_zoom.clamp(0.1, 5.0);
+
+                    // 计算显示尺寸
+                    let display_scale = processor.display_scale() * self.user_zoom;
+                    let display_width = orig_width as f32 * display_scale;
+                    let display_height = orig_height as f32 * display_scale;
+
+                    self.status_message = format!(
+                        "缩放: {:.0}% (显示: {}x{})",
+                        self.user_zoom * 100.0,
+                        display_width as u32,
+                        display_height as u32
+                    );
+
+                    log::info!("滚轮缩放: {:.2}x (display_scale: {:.2}, user_zoom: {:.2})",
+                        display_scale, processor.display_scale(), self.user_zoom);
                 }
 
                 Command::none()
@@ -587,6 +637,7 @@ impl ImageEditorState {
                     self.arrow_end = None;
                     self.temp_arrow_end = None;
                     self.is_setting_arrow = false;
+                    self.user_zoom = 1.0;  // 重置用户缩放
                     self.status_message = "图片已重置".to_string();
                 }
                 Command::none()
@@ -646,18 +697,23 @@ impl ImageEditorState {
 
     fn screen_to_image_coords(&self, screen_x: f32, screen_y: f32) -> Option<(u32, u32)> {
         if let Some(processor) = &self.processor {
-            let display_scale = processor.display_scale();
             let (orig_width, orig_height) = processor.dimensions();
+
+            // 实际显示缩放 = 图片内部缩放(display_scale) * 用户缩放(user_zoom)
+            // current_scale 是从鼠标事件传递过来的，但我们需要考虑用户缩放
+            // 重新计算实际的显示缩放
+            let actual_scale = processor.display_scale() * self.user_zoom;
 
             let adjusted_x = screen_x + self.cursor_offset.0;
             let adjusted_y = screen_y + self.cursor_offset.1;
 
-            let pixel_x = (adjusted_x / display_scale).clamp(0.0, orig_width as f32 - 1.0);
-            let pixel_y = (adjusted_y / display_scale).clamp(0.0, orig_height as f32 - 1.0);
+            let pixel_x = (adjusted_x / actual_scale).clamp(0.0, orig_width as f32 - 1.0);
+            let pixel_y = (adjusted_y / actual_scale).clamp(0.0, orig_height as f32 - 1.0);
 
-            log::info!("坐标转换: 屏幕({:.1}, {:.1}) + 偏移({:.1}, {:.1}) -> 图片({}, {}) [缩放:{:.3}]",
-                      screen_x, screen_y, self.cursor_offset.0, self.cursor_offset.1,
-                      pixel_x as u32, pixel_y as u32, display_scale);
+            log::info!("坐标转换: 屏幕({:.1}, {:.1}) -> 图片({}, {}) [实际缩放:{:.3} (内部:{:.3} * 用户:{:.3})]",
+                      screen_x, screen_y,
+                      pixel_x as u32, pixel_y as u32,
+                      actual_scale, processor.display_scale(), self.user_zoom);
 
             Some((pixel_x as u32, pixel_y as u32))
         } else {
