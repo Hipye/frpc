@@ -42,3 +42,23 @@ pub struct ImageLayoutInfo {
     pub image_size: (f32, f32),      // 图片的显示尺寸 (width, height)
     pub image_original_size: (u32, u32),  // 图片的原始像素尺寸
 }
+
+#[derive(Clone, Debug)]
+pub struct TextAnnotation {
+    pub id: usize,
+    pub text: String,
+    pub x: u32,
+    pub y: u32,
+    pub size: f32,
+    pub color: [f32; 3], // RGB [0.0, 1.0]
+}
+
+#[derive(Clone, Debug)]
+pub struct TextDialogState {
+    pub content: String,
+    pub size: f32,
+    pub color: [f32; 3],
+    pub x: u32,
+    pub y: u32,
+    pub editing_id: Option<usize>,
+}

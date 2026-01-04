@@ -10,7 +10,12 @@
       "Bash(printf '%s\\\\n' '71s/¢er_path/¢er_path/' w)",
       "Bash(cargo xwin:*)",
       "Bash(cargo check:*)",
-      "Bash(cargo doc:*)"
+      "Bash(cargo doc:*)",
+      "WebSearch",
+      "WebFetch(domain:docs.rs)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(cat:*)",
+      "Bash(grep:*)"
     ]
   }
 }

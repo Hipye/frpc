@@ -33,4 +33,18 @@ pub enum Message {
     Tick(std::time::Instant),
     UpdateMosaicGranularity(u32),
     ToggleAutoDegrade(bool),
+    // 文字注释相关消息
+    ToggleTextMode,
+    OpenTextDialog(u32, u32), // (x, y) in image coordinates
+    CloseTextDialog,
+    UpdateTextContent(String),
+    UpdateTextSize(f32),
+    UpdateTextColor([f32; 3]),
+    ConfirmText,
+    StartDraggingText(usize),
+    UpdateTextPosition(u32, u32),
+    StopDraggingText,
+    EditText(usize),
+    DeleteText(usize),
+    None,
 }

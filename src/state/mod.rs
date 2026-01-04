@@ -6,7 +6,7 @@ mod message;
 pub mod structures;
 
 pub use message::Message;
-pub use structures::{MouseEvent, ImageLayoutInfo, InputType};
+pub use structures::{MouseEvent, ImageLayoutInfo, InputType, TextAnnotation, TextDialogState};
 
 #[derive(Clone)]
 pub struct ImageEditorState {
@@ -53,14 +53,22 @@ pub struct ImageEditorState {
     pub mosaic_granularity: u32,
     pub performance_warning: bool,
     pub auto_degrade_active: bool,
+
+    // Text Annotation State
+    pub is_text_mode_active: bool,
+    pub text_annotations: Vec<TextAnnotation>,
+    pub text_dialog: Option<TextDialogState>,
+    pub dragging_text_id: Option<usize>,
+    pub next_text_id: usize,
+    pub last_click_info: Option<(Instant, u32, u32)>, // Time and (x, y) for double click
 }
 
 impl ImageEditorState {
     pub fn new() -> Self {
         Self {
-            processor: None,
-            current_file_path: None,
-            arrow_start: None,
+            processor: Option::None,
+            current_file_path: Option::None,
+            arrow_start: Option::None,
             brush_path: Vec::new(),
             is_local_mosaic_active: false,
             is_arrow_mode_active: false,
@@ -69,8 +77,8 @@ impl ImageEditorState {
             arrow_width: 6.0,
             is_drawing_local_mosaic: false,
             is_drawing_arrow: false,
-            arrow_end: None,
-            temp_arrow_end: None,
+            arrow_end: Option::None,
+            temp_arrow_end: Option::None,
             status_message: "就绪".to_string(),
             image_info: "未加载图片".to_string(),
             is_setting_arrow: false,
@@ -82,14 +90,14 @@ impl ImageEditorState {
             cursor_offset: (0.0, 0.0),
             current_scale: 1.0,
             user_zoom: 1.0,
-            last_mouse_event: None,
-            image_layout_info: None,
+            last_mouse_event: Option::None,
+            image_layout_info: Option::None,
             input_manager: image_processor::InputManager::new(structures::DeviceConfig::default()),
-            
+
             is_crop_mode_active: false,
             is_selecting_crop: false,
-            crop_start: None,
-            crop_end: None,
+            crop_start: Option::None,
+            crop_end: Option::None,
 
             arrow_pos: iced::Point::ORIGIN,
             target_arrow_pos: iced::Point::ORIGIN,
@@ -98,13 +106,20 @@ impl ImageEditorState {
             mosaic_granularity: 10,
             performance_warning: false,
             auto_degrade_active: false,
+
+            is_text_mode_active: false,
+            text_annotations: Vec::new(),
+            text_dialog: Option::None,
+            dragging_text_id: Option::None,
+            next_text_id: 1,
+            last_click_info: Option::None,
         }
     }
 
     pub fn update(&mut self, message: Message) -> iced::Command<Message> {
-        use Message::*;
         use iced::Command;
         use rfd::AsyncFileDialog;
+        use Message::*;
 
         match message {
             OpenImage => {
@@ -160,8 +175,8 @@ impl ImageEditorState {
 
             NewImage => {
                 self.processor = Some(image_processor::ImageProcessor::new(800, 600));
-                self.current_file_path = None;
-                self.arrow_start = None;
+                self.current_file_path = Option::None;
+                self.arrow_start = Option::None;
                 self.is_local_mosaic_active = false;
                 self.is_arrow_mode_active = false;
                 self.brush_radius = 20;
@@ -169,8 +184,8 @@ impl ImageEditorState {
                 self.is_drawing_local_mosaic = false;
                 self.is_drawing_arrow = false;
                 self.brush_path.clear();
-                self.arrow_end = None;
-                self.temp_arrow_end = None;
+                self.arrow_end = Option::None;
+                self.temp_arrow_end = Option::None;
                 self.is_setting_arrow = false;
                 self.arrow_start_x = "100".to_string();
                 self.arrow_start_y = "100".to_string();
@@ -180,8 +195,8 @@ impl ImageEditorState {
                 self.cursor_offset = (0.0, 0.0);
                 self.current_scale = 1.0;
                 self.user_zoom = 1.0;
-                self.last_mouse_event = None;
-                self.image_layout_info = None;
+                self.last_mouse_event = Option::None;
+                self.image_layout_info = Option::None;
                 self.image_info = "新建图片 (800x600)".to_string();
                 self.status_message = "已创建新图片".to_string();
                 Command::none()
@@ -192,7 +207,7 @@ impl ImageEditorState {
                     Ok((path, processor)) => {
                         self.current_file_path = Some(path.clone());
                         self.processor = Some(processor);
-                        self.arrow_start = None;
+                        self.arrow_start = Option::None;
                         self.is_local_mosaic_active = false;
                         self.is_arrow_mode_active = false;
                         self.brush_radius = 20;
@@ -200,8 +215,8 @@ impl ImageEditorState {
                         self.is_drawing_local_mosaic = false;
                         self.is_drawing_arrow = false;
                         self.brush_path.clear();
-                        self.arrow_end = None;
-                        self.temp_arrow_end = None;
+                        self.arrow_end = Option::None;
+                        self.temp_arrow_end = Option::None;
                         self.is_setting_arrow = false;
                         self.arrow_start_x = "100".to_string();
                         self.arrow_start_y = "100".to_string();
@@ -211,8 +226,8 @@ impl ImageEditorState {
                         self.cursor_offset = (0.0, 0.0);
                         self.current_scale = 1.0;
                         self.user_zoom = 1.0;
-                        self.last_mouse_event = None;
-                        self.image_layout_info = None;
+                        self.last_mouse_event = Option::None;
+                        self.image_layout_info = Option::None;
 
                         if let Some(proc) = &self.processor {
                             let (width, height) = proc.dimensions();
@@ -249,8 +264,8 @@ impl ImageEditorState {
                 if self.is_local_mosaic_active {
                     self.is_arrow_mode_active = false;
                     self.is_crop_mode_active = false;
-                    self.crop_start = None;
-                    self.crop_end = None;
+                    self.crop_start = Option::None;
+                    self.crop_end = Option::None;
                 }
                 self.status_message = if self.is_local_mosaic_active {
                     "局部马赛克模式已激活 - 在图片上拖动鼠标涂抹".to_string()
@@ -265,11 +280,11 @@ impl ImageEditorState {
                 if self.is_arrow_mode_active {
                     self.is_local_mosaic_active = false;
                     self.is_crop_mode_active = false;
-                    self.crop_start = None;
-                    self.crop_end = None;
-                    self.arrow_start = None;
-                    self.arrow_end = None;
-                    self.temp_arrow_end = None;
+                    self.crop_start = Option::None;
+                    self.crop_end = Option::None;
+                    self.arrow_start = Option::None;
+                    self.arrow_end = Option::None;
+                    self.temp_arrow_end = Option::None;
                     self.status_message = "箭头模式已激活 - 按住鼠标拖动绘制箭头".to_string();
                 } else {
                     self.is_drawing_arrow = false;
@@ -288,15 +303,15 @@ impl ImageEditorState {
                     // 否则直接退出
                     self.is_crop_mode_active = false;
                     self.is_selecting_crop = false;
-                    self.crop_start = None;
-                    self.crop_end = None;
+                    self.crop_start = Option::None;
+                    self.crop_end = Option::None;
                     self.status_message = "裁剪模式已禁用".to_string();
                 } else {
                     self.is_crop_mode_active = true;
                     self.is_local_mosaic_active = false;
                     self.is_arrow_mode_active = false;
-                    self.crop_start = None;
-                    self.crop_end = None;
+                    self.crop_start = Option::None;
+                    self.crop_end = Option::None;
                     self.status_message = "裁剪模式已激活 - 拖动鼠标选择区域".to_string();
                 }
                 Command::none()
@@ -334,15 +349,15 @@ impl ImageEditorState {
                     }
                 }
                 self.is_crop_mode_active = false;
-                self.crop_start = None;
-                self.crop_end = None;
+                self.crop_start = Option::None;
+                self.crop_end = Option::None;
                 Command::none()
             }
 
             CancelCrop => {
                 self.is_crop_mode_active = false;
-                self.crop_start = None;
-                self.crop_end = None;
+                self.crop_start = Option::None;
+                self.crop_end = Option::None;
                 self.status_message = "已取消裁剪".to_string();
                 Command::none()
             }
@@ -383,8 +398,48 @@ impl ImageEditorState {
                             self.crop_end = Some((img_x, img_y));
                             self.status_message = format!("开始选择区域: ({}, {})", img_x, img_y);
                             Command::none()
+                        } else if self.is_text_mode_active {
+                            // 检查是否点击了现有文字
+                            let mut clicked_text_id: Option<usize> = Option::None;
+                            for anno in self.text_annotations.iter().rev() {
+                                // 简单的碰撞检测：基于坐标和字号
+                                // 假设宽度大约是 字符数 * 字号 * 0.6
+                                let width = (anno.text.len() as f32 * anno.size * 0.6) as u32;
+                                let height = anno.size as u32;
+                                if img_x >= anno.x && img_x <= anno.x + width &&
+                                   img_y >= anno.y && img_y <= anno.y + height {
+                                    clicked_text_id = Some(anno.id);
+                                    break;
+                                }
+                            }
+
+                            if let Some(id) = clicked_text_id {
+                                // 检查双击
+                                let now = Instant::now();
+                                let is_double_click = if let Some((last_time, last_x, last_y)) = self.last_click_info {
+                                    now.duration_since(last_time) < Duration::from_millis(500) &&
+                                    (img_x as i32 - last_x as i32).abs() < 5 &&
+                                    (img_y as i32 - last_y as i32).abs() < 5
+                                } else {
+                                    false
+                                };
+
+                                self.last_click_info = Some((now, img_x, img_y));
+
+                                if is_double_click {
+                                    return Command::perform(async move { id }, Message::EditText);
+                                } else {
+                                    self.dragging_text_id = Some(id);
+                                    self.status_message = "正在拖拽文字...".to_string();
+                                    Command::none()
+                                }
+                            } else {
+                                // 点击空白处，打开新文字对话框
+                                self.last_click_info = Some((Instant::now(), img_x, img_y));
+                                Command::perform(async move { (img_x, img_y) }, |(x, y)| Message::OpenTextDialog(x, y))
+                            }
                         } else {
-                            self.status_message = "请先启用马赛克、箭头或裁剪模式".to_string();
+                            self.status_message = "请先启用马赛克、箭头、裁剪或文字模式".to_string();
                             Command::none()
                         }
                     } else {
@@ -428,14 +483,17 @@ impl ImageEditorState {
                             }
                         }
                         self.is_drawing_arrow = false;
-                        self.arrow_start = None;
-                        self.temp_arrow_end = None;
+                        self.arrow_start = Option::None;
+                        self.temp_arrow_end = Option::None;
                     } else if self.is_selecting_crop {
                         if let Some((img_x, img_y)) = self.screen_to_image_coords(screen_x, screen_y) {
                             self.crop_end = Some((img_x, img_y));
                             self.status_message = "区域选择完成".to_string();
                         }
                         self.is_selecting_crop = false;
+                    } else if self.dragging_text_id.is_some() {
+                        self.dragging_text_id = Option::None;
+                        self.status_message = "文字拖拽完成".to_string();
                     }
                 }
                 Command::none()
@@ -483,6 +541,13 @@ impl ImageEditorState {
                         self.temp_arrow_end = Some((img_x, img_y));
                     } else if self.is_crop_mode_active && self.is_selecting_crop {
                         self.crop_end = Some((img_x, img_y));
+                    } else if self.dragging_text_id.is_some() {
+                        if let Some(id) = self.dragging_text_id {
+                            if let Some(anno) = self.text_annotations.iter_mut().find(|a| a.id == id) {
+                                anno.x = img_x;
+                                anno.y = img_y;
+                            }
+                        }
                     }
                 }
 
@@ -579,8 +644,8 @@ impl ImageEditorState {
 
             StartArrowMode => {
                 self.is_setting_arrow = true;
-                self.arrow_start = None;
-                self.arrow_end = None;
+                self.arrow_start = Option::None;
+                self.arrow_end = Option::None;
                 self.status_message = "正在设置箭头坐标...".to_string();
                 Command::none()
             }
@@ -646,6 +711,128 @@ impl ImageEditorState {
                 Command::none()
             }
 
+            // Text Annotation Messages
+            ToggleTextMode => {
+                self.is_text_mode_active = !self.is_text_mode_active;
+                if self.is_text_mode_active {
+                    self.is_local_mosaic_active = false;
+                    self.is_arrow_mode_active = false;
+                    self.is_crop_mode_active = false;
+                    self.status_message = "文字注释模式已激活 - 点击图片添加文字".to_string();
+                } else {
+                    self.status_message = "文字注释模式已禁用".to_string();
+                }
+                Command::none()
+            }
+
+            OpenTextDialog(x, y) => {
+                self.text_dialog = Some(TextDialogState {
+                    content: "".to_string(),
+                    size: 16.0,
+                    color: [0.0, 0.0, 0.0], // Black
+                    x,
+                    y,
+                    editing_id: Option::None,
+                });
+                Command::none()
+            }
+
+            CloseTextDialog => {
+                self.text_dialog = Option::None;
+                Command::none()
+            }
+
+            UpdateTextContent(content) => {
+                if let Some(dialog) = &mut self.text_dialog {
+                    dialog.content = content;
+                }
+                Command::none()
+            }
+
+            UpdateTextSize(size) => {
+                if let Some(dialog) = &mut self.text_dialog {
+                    dialog.size = size.clamp(8.0, 72.0);
+                }
+                Command::none()
+            }
+
+            UpdateTextColor(color) => {
+                if let Some(dialog) = &mut self.text_dialog {
+                    dialog.color = color;
+                }
+                Command::none()
+            }
+
+            ConfirmText => {
+                if let Some(dialog) = self.text_dialog.take() {
+                    if !dialog.content.is_empty() {
+                        if let Some(id) = dialog.editing_id {
+                            // Update existing
+                            if let Some(anno) = self.text_annotations.iter_mut().find(|a| a.id == id) {
+                                anno.text = dialog.content;
+                                anno.size = dialog.size;
+                                anno.color = dialog.color;
+                            }
+                        } else {
+                            // Add new
+                            self.text_annotations.push(TextAnnotation {
+                                id: self.next_text_id,
+                                text: dialog.content,
+                                x: dialog.x,
+                                y: dialog.y,
+                                size: dialog.size,
+                                color: dialog.color,
+                            });
+                            self.next_text_id += 1;
+                        }
+                    }
+                }
+                Command::none()
+            }
+
+            StartDraggingText(id) => {
+                self.dragging_text_id = Some(id);
+                Command::none()
+            }
+
+            UpdateTextPosition(x, y) => {
+                if let Some(id) = self.dragging_text_id {
+                    if let Some(anno) = self.text_annotations.iter_mut().find(|a| a.id == id) {
+                        anno.x = x;
+                        anno.y = y;
+                    }
+                }
+                Command::none()
+            }
+
+            StopDraggingText => {
+                self.dragging_text_id = Option::None;
+                Command::none()
+            }
+
+            EditText(id) => {
+                if let Some(anno) = self.text_annotations.iter().find(|a| a.id == id) {
+                    self.text_dialog = Some(TextDialogState {
+                        content: anno.text.clone(),
+                        size: anno.size,
+                        color: anno.color,
+                        x: anno.x,
+                        y: anno.y,
+                        editing_id: Some(id),
+                    });
+                }
+                Command::none()
+            }
+
+            DeleteText(id) => {
+                self.text_annotations.retain(|a| a.id != id);
+                self.text_dialog = Option::None;
+                self.status_message = "已删除文字注释".to_string();
+                Command::none()
+            }
+
+            Message::None => Command::none(),
+
             DrawArrow => {
                 let start_x = self.arrow_start_x.parse::<u32>().unwrap_or(0);
                 let start_y = self.arrow_start_y.parse::<u32>().unwrap_or(0);
@@ -677,9 +864,9 @@ impl ImageEditorState {
                     self.brush_path.clear();
                     self.is_drawing_local_mosaic = false;
                     self.is_drawing_arrow = false;
-                    self.arrow_start = None;
-                    self.arrow_end = None;
-                    self.temp_arrow_end = None;
+                    self.arrow_start = Option::None;
+                    self.arrow_end = Option::None;
+                    self.temp_arrow_end = Option::None;
                     self.is_setting_arrow = false;
                     self.status_message = "已清除箭头".to_string();
                 }
@@ -694,9 +881,9 @@ impl ImageEditorState {
                     self.is_drawing_arrow = false;
                     self.is_local_mosaic_active = false;
                     self.is_arrow_mode_active = false;
-                    self.arrow_start = None;
-                    self.arrow_end = None;
-                    self.temp_arrow_end = None;
+                    self.arrow_start = Option::None;
+                    self.arrow_end = Option::None;
+                    self.temp_arrow_end = Option::None;
                     self.is_setting_arrow = false;
                     self.user_zoom = 1.0;  // 重置用户缩放
                     self.status_message = "图片已重置".to_string();
