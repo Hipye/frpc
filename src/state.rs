@@ -52,8 +52,8 @@ pub struct ImageEditorState {
     pub arrow_end_x: String,
     pub arrow_end_y: String,
     pub cursor_size: f32,
+    pub cursor_offset: (f32, f32),
     
-    // 新的坐标追踪字段
     pub last_mouse_event: Option<MouseEvent>,
     pub image_layout_info: Option<ImageLayoutInfo>,
 }
@@ -96,6 +96,7 @@ impl ImageEditorState {
             arrow_end_x: "200".to_string(),
             arrow_end_y: "200".to_string(),
             cursor_size: 20.0,
+            cursor_offset: (8.0, 8.0),
             last_mouse_event: None,
             image_layout_info: None,
         }
@@ -177,6 +178,7 @@ impl ImageEditorState {
                 self.arrow_end_x = "200".to_string();
                 self.arrow_end_y = "200".to_string();
                 self.cursor_size = 20.0;
+                self.cursor_offset = (8.0, 8.0);
                 self.last_mouse_event = None;
                 self.image_layout_info = None;
                 self.image_info = "新建图片 (800x600)".to_string();
@@ -205,6 +207,7 @@ impl ImageEditorState {
                         self.arrow_end_x = "200".to_string();
                         self.arrow_end_y = "200".to_string();
                         self.cursor_size = 20.0;
+                        self.cursor_offset = (8.0, 8.0);
                         self.last_mouse_event = None;
                         self.image_layout_info = None;
 
@@ -461,9 +464,8 @@ impl ImageEditorState {
                 if let Some(processor) = &mut self.processor {
                     let (width, height) = processor.dimensions();
 
-                    // 检查坐标是否在图片范围内
                     if start_x < width && start_y < height && end_x < width && end_y < height {
-                        processor.draw_arrow((start_x, start_y), (end_x, end_y));
+                        processor.add_arrow((start_x, start_y), (end_x, end_y));
                         self.arrow_start = Some((start_x, start_y));
                         self.arrow_end = Some((end_x, end_y));
                         self.is_setting_arrow = false;
@@ -562,41 +564,20 @@ impl ImageEditorState {
         }
     }
 
-    /// 将屏幕坐标转换为图片坐标
     fn screen_to_image_coords(&self, screen_x: f32, screen_y: f32) -> Option<(u32, u32)> {
-        if let Some(layout) = &self.image_layout_info {
-            let (img_pos_x, img_pos_y) = layout.image_position;
-            let (img_width, img_height) = layout.image_size;
-            let (orig_width, orig_height) = layout.image_original_size;
-            
-            // 计算相对于图片左上角的坐标
-            let relative_x = screen_x - img_pos_x;
-            let relative_y = screen_y - img_pos_y;
-            
-            // 检查是否在图片区域内
-            if relative_x >= 0.0 && relative_x <= img_width && 
-               relative_y >= 0.0 && relative_y <= img_height {
-                
-                // 计算缩放比例
-                let scale_x = orig_width as f32 / img_width;
-                let scale_y = orig_height as f32 / img_height;
-                
-                // 转换为图片像素坐标
-                let pixel_x = (relative_x * scale_x).clamp(0.0, orig_width as f32 - 1.0);
-                let pixel_y = (relative_y * scale_y).clamp(0.0, orig_height as f32 - 1.0);
-                
-                Some((pixel_x as u32, pixel_y as u32))
-            } else {
-                None
-            }
-        } else if let Some(processor) = &self.processor {
-            // 如果没有布局信息，直接使用鼠标坐标作为图片坐标（简化模式）
+        if let Some(processor) = &self.processor {
+            let display_scale = processor.display_scale();
             let (orig_width, orig_height) = processor.dimensions();
-            let pixel_x = screen_x.clamp(0.0, orig_width as f32 - 1.0);
-            let pixel_y = screen_y.clamp(0.0, orig_height as f32 - 1.0);
             
-            log::warn!("使用简化坐标转换: ({:.1}, {:.1}) -> ({}, {})", 
-                      screen_x, screen_y, pixel_x as u32, pixel_y as u32);
+            let adjusted_x = screen_x + self.cursor_offset.0;
+            let adjusted_y = screen_y + self.cursor_offset.1;
+            
+            let pixel_x = (adjusted_x / display_scale).clamp(0.0, orig_width as f32 - 1.0);
+            let pixel_y = (adjusted_y / display_scale).clamp(0.0, orig_height as f32 - 1.0);
+            
+            log::info!("坐标转换: 屏幕({:.1}, {:.1}) + 偏移({:.1}, {:.1}) -> 图片({}, {}) [缩放:{:.3}]", 
+                      screen_x, screen_y, self.cursor_offset.0, self.cursor_offset.1,
+                      pixel_x as u32, pixel_y as u32, display_scale);
             
             Some((pixel_x as u32, pixel_y as u32))
         } else {

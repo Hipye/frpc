@@ -6,13 +6,14 @@
 //! - 实时预览功能
 //! - 线程安全的图像操作
 
-use image::{ImageBuffer, Rgba, RgbaImage, open};
+use image::{ImageBuffer, Rgba, RgbaImage, open, imageops::FilterType};
 use iced::widget::image::Handle as ImageHandle;
 use thiserror::Error;
 use rayon::prelude::*;
 use std::sync::{Arc, Mutex};
 
 const MULTI_THREAD_THRESHOLD: u32 = 1_000_000;
+const DISPLAY_MAX_SIZE: u32 = 2048;
 
 /// 图像处理器错误类型
 #[derive(Debug, Error)]
@@ -95,6 +96,8 @@ impl MosaicCache {
 pub struct ImageProcessor {
     image_buffer: ImageBuffer<Rgba<u8>, Vec<u8>>,
     original_buffer: ImageBuffer<Rgba<u8>, Vec<u8>>,
+    display_buffer: Option<ImageBuffer<Rgba<u8>, Vec<u8>>>,
+    display_scale: f32,
     arrows: Vec<((u32, u32), (u32, u32))>,
     mosaic_cache: Option<MosaicCache>,
     arrow_width: f32,
@@ -119,10 +122,13 @@ impl ImageProcessor {
         
         let image_buffer = ImageBuffer::from_pixel(width, height, Rgba([255, 255, 255, 255]));
         let original_buffer = image_buffer.clone();
+        let (display_buffer, display_scale) = Self::create_display_buffer(&image_buffer);
 
         Self {
             image_buffer,
             original_buffer,
+            display_buffer: Some(display_buffer),
+            display_scale,
             arrows: Vec::new(),
             mosaic_cache: None,
             arrow_width: 6.0,
@@ -154,9 +160,13 @@ impl ImageProcessor {
             ));
         }
 
+        let (display_buffer, display_scale) = Self::create_display_buffer(&image_buffer);
+
         Ok(Self {
             image_buffer,
             original_buffer,
+            display_buffer: Some(display_buffer),
+            display_scale,
             arrows: Vec::new(),
             mosaic_cache: None,
             arrow_width: 6.0,
@@ -203,10 +213,10 @@ impl ImageProcessor {
             let mut cache = MosaicCache::new(total_affected, block_size);
             self.fill_mosaic_cache(&mut cache, &self.image_buffer);
             
-            // 优化：一次性应用所有路径点的马赛克效果
             self.apply_mosaic_path_optimized(&cache, path, radius, intensity);
             
             self.mosaic_cache = Some(cache);
+            self.refresh_display_buffer();
         }
     }
 
@@ -745,31 +755,89 @@ impl ImageProcessor {
         u >= 0.0 && v >= 0.0 && (u + v) <= 1.0
     }
     
-    /// 获取图像尺寸
     pub fn dimensions(&self) -> (u32, u32) {
         (self.image_buffer.width(), self.image_buffer.height())
     }
-    
-    /// 转换为图像句柄（用于iced显示）
-    pub fn to_image_handle(&self) -> ImageHandle {
-        let (width, height) = self.dimensions();
-        
-        if width == 0 || height == 0 {
-            return ImageHandle::from_pixels(1, 1, vec![255, 255, 255, 255]);
-        }
-        
-        let raw_data = self.image_buffer.clone().into_raw();
-        
-        // 验证数据完整性
-        let expected_len = (width * height * 4) as usize;
-        if raw_data.len() != expected_len {
-            log::error!("图像数据长度不匹配: 预期 {}, 实际 {}", expected_len, raw_data.len());
-            
-            // 创建白色占位图像
-            let placeholder = vec![255; expected_len];
-            ImageHandle::from_pixels(width, height, placeholder)
+
+    pub fn display_dimensions(&self) -> (u32, u32) {
+        if let Some(ref display_buffer) = self.display_buffer {
+            (display_buffer.width(), display_buffer.height())
         } else {
-            ImageHandle::from_pixels(width, height, raw_data)
+            self.dimensions()
+        }
+    }
+
+    pub fn display_scale(&self) -> f32 {
+        self.display_scale
+    }
+
+    fn create_display_buffer(image_buffer: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> (ImageBuffer<Rgba<u8>, Vec<u8>>, f32) {
+        let (width, height) = (image_buffer.width(), image_buffer.height());
+        
+        let max_dim = width.max(height);
+        
+        if max_dim > DISPLAY_MAX_SIZE {
+            let scale = DISPLAY_MAX_SIZE as f32 / max_dim as f32;
+            let new_width = (width as f32 * scale) as u32;
+            let new_height = (height as f32 * scale) as u32;
+            
+            log::info!("缩放图片用于显示: {}x{} -> {}x{} (缩放比例: {:.2})", 
+                      width, height, new_width, new_height, scale);
+            
+            let resized = image::imageops::resize(
+                image_buffer, 
+                new_width, 
+                new_height, 
+                FilterType::Lanczos3
+            );
+            
+            (resized, scale)
+        } else {
+            (image_buffer.clone(), 1.0)
+        }
+    }
+
+    fn refresh_display_buffer(&mut self) {
+        let (display_buffer, display_scale) = Self::create_display_buffer(&self.image_buffer);
+        self.display_buffer = Some(display_buffer);
+        self.display_scale = display_scale;
+    }
+    
+    pub fn to_image_handle(&self) -> ImageHandle {
+        if let Some(ref display_buffer) = self.display_buffer {
+            let (width, height) = (display_buffer.width(), display_buffer.height());
+            
+            if width == 0 || height == 0 {
+                return ImageHandle::from_pixels(1, 1, vec![255, 255, 255, 255]);
+            }
+            
+            let raw_data = display_buffer.clone().into_raw();
+            
+            let expected_len = (width * height * 4) as usize;
+            if raw_data.len() != expected_len {
+                log::error!("图像数据长度不匹配: 预期 {}, 实际 {}", expected_len, raw_data.len());
+                let placeholder = vec![255; expected_len];
+                ImageHandle::from_pixels(width, height, placeholder)
+            } else {
+                ImageHandle::from_pixels(width, height, raw_data)
+            }
+        } else {
+            let (width, height) = self.dimensions();
+            
+            if width == 0 || height == 0 {
+                return ImageHandle::from_pixels(1, 1, vec![255, 255, 255, 255]);
+            }
+            
+            let raw_data = self.image_buffer.clone().into_raw();
+            
+            let expected_len = (width * height * 4) as usize;
+            if raw_data.len() != expected_len {
+                log::error!("图像数据长度不匹配: 预期 {}, 实际 {}", expected_len, raw_data.len());
+                let placeholder = vec![255; expected_len];
+                ImageHandle::from_pixels(width, height, placeholder)
+            } else {
+                ImageHandle::from_pixels(width, height, raw_data)
+            }
         }
     }
     
@@ -777,6 +845,7 @@ impl ImageProcessor {
     pub fn add_arrow(&mut self, start: (u32, u32), end: (u32, u32)) {
         self.arrows.push((start, end));
         self.draw_arrow_to_image_internal(start, end);
+        self.refresh_display_buffer();
     }
     
     /// 检查是否有箭头
@@ -852,17 +921,17 @@ impl ImageProcessor {
         }
     }
     
-    /// 清除所有箭头
     pub fn clear_arrow(&mut self) {
         self.arrows.clear();
         self.image_buffer = self.original_buffer.clone();
+        self.refresh_display_buffer();
     }
     
-    /// 重置到原始图像
     pub fn reset_to_original(&mut self) {
         self.image_buffer = self.original_buffer.clone();
         self.arrows.clear();
         self.mosaic_cache = None;
+        self.refresh_display_buffer();
     }
     
     /// 保存到文件
