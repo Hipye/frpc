@@ -2,12 +2,13 @@
   "permissions": {
     "allow": [
       "Bash(rm:*)",
-      "Bash(cargo check:*)",
+      "Bash(cargo xwin check:*)",
       "Bash(find:*)",
-      "Bash(cargo build:*)",
+      "Bash(cargo xwin build:*)",
       "Bash(cargo search:*)",
       "Bash(python3:*)",
-      "Bash(printf '%s\\\\n' '71s/¢er_path/¢er_path/' w)"
+      "Bash(printf '%s\\\\n' '71s/¢er_path/¢er_path/' w)",
+      "Bash(cargo xwin:*)"
     ]
   }
 }

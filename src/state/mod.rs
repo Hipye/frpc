@@ -2,32 +2,11 @@ use crate::image_processor;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Debug)]
-pub enum Message {
-    OpenImage,
-    SaveImage,
-    NewImage,
-    ImageLoaded(Result<(PathBuf, image_processor::ImageProcessor), String>),
-    ImageSaved(Result<(), String>),
-    ToggleLocalMosaicMode,
-    ToggleArrowMode,
-    MousePressed,
-    MouseReleased,
-    UpdateBrushRadius(u32),
-    UpdateBrushIntensity(f32),
-    UpdateArrowWidth(f32),
-    MouseMoved(iced::Point),
-    OnMouseHold,
-    StartArrowMode,
-    UpdateArrowStartX(String),
-    UpdateArrowStartY(String),
-    UpdateArrowEndX(String),
-    UpdateArrowEndY(String),
-    DrawArrow,
-    ClearArrow,
-    ResetImage,
-    CancelArrow,
-}
+mod message;
+mod structures;
+
+pub use message::Message;
+pub use structures::{MouseEvent, ImageLayoutInfo};
 
 #[derive(Clone)]
 pub struct ImageEditorState {
@@ -53,23 +32,9 @@ pub struct ImageEditorState {
     pub arrow_end_y: String,
     pub cursor_size: f32,
     pub cursor_offset: (f32, f32),
-    
+
     pub last_mouse_event: Option<MouseEvent>,
     pub image_layout_info: Option<ImageLayoutInfo>,
-}
-
-#[derive(Clone, Debug)]
-pub struct MouseEvent {
-    pub screen_x: f32,
-    pub screen_y: f32,
-    pub timestamp: Instant,
-}
-
-#[derive(Clone, Debug)]
-pub struct ImageLayoutInfo {
-    pub image_position: (f32, f32),  // 图片在窗口中的位置 (x, y)
-    pub image_size: (f32, f32),      // 图片的显示尺寸 (width, height)
-    pub image_original_size: (u32, u32),  // 图片的原始像素尺寸
 }
 
 impl ImageEditorState {
@@ -275,17 +240,17 @@ impl ImageEditorState {
                     let screen_x = event.screen_x;
                     let screen_y = event.screen_y;
                     log::info!("MousePressed - 屏幕坐标: ({:.1}, {:.1})", screen_x, screen_y);
-                
+
                     // 转换为图片坐标
                     if let Some((img_x, img_y)) = self.screen_to_image_coords(screen_x, screen_y) {
                         log::info!("MousePressed - 图片坐标: ({}, {})", img_x, img_y);
-                        
+
                         if self.is_local_mosaic_active {
                             self.is_drawing_local_mosaic = true;
                             self.brush_path.clear();
                             self.brush_path.push((img_x, img_y)); // 记录起点
                             self.status_message = format!("开始涂抹马赛克... 图片({}, {})", img_x, img_y);
-                            
+
                             Command::perform(
                                 async {
                                     tokio::time::sleep(Duration::from_millis(16)).await;
@@ -318,13 +283,13 @@ impl ImageEditorState {
                     let screen_x = event.screen_x;
                     let screen_y = event.screen_y;
                     log::info!("MouseReleased - 屏幕坐标: ({:.1}, {:.1})", screen_x, screen_y);
-                
+
                     if self.is_drawing_local_mosaic {
                         // 添加终点
                         if let Some((img_x, img_y)) = self.screen_to_image_coords(screen_x, screen_y) {
                             self.brush_path.push((img_x, img_y));
                         }
-                        
+
                         self.is_drawing_local_mosaic = false;
                         self.apply_brush_path();
                         self.brush_path.clear();
@@ -358,13 +323,13 @@ impl ImageEditorState {
                     screen_y,
                     timestamp: Instant::now(),
                 });
-                
+
                 // 转换为图片坐标
                 if let Some((img_x, img_y)) = self.screen_to_image_coords(screen_x, screen_y) {
                     if self.is_local_mosaic_active && self.is_drawing_local_mosaic {
                         // 添加当前点到路径
                         self.brush_path.push((img_x, img_y));
-                        
+
                         // 每积累一定数量的点就处理一次
                         if self.brush_path.len() >= 4 {
                             self.apply_brush_path();
@@ -374,7 +339,7 @@ impl ImageEditorState {
                         self.temp_arrow_end = Some((img_x, img_y));
                     }
                 }
-                
+
                 Command::none()
             }
 
@@ -384,7 +349,7 @@ impl ImageEditorState {
                     if let Some(event) = &self.last_mouse_event {
                         if let Some((img_x, img_y)) = self.screen_to_image_coords(event.screen_x, event.screen_y) {
                             self.brush_path.push((img_x, img_y));
-                            
+
                             // 每积累一定数量的点就处理一次
                             if self.brush_path.len() >= 4 {
                                 self.apply_brush_path();
@@ -529,8 +494,8 @@ impl ImageEditorState {
                 image_size: size,
                 image_original_size: original_size,
             });
-            
-            log::info!("图片布局信息: 位置({:.1}, {:.1}), 尺寸({:.1}x{:.1}), 原始尺寸({}x{})", 
+
+            log::info!("图片布局信息: 位置({:.1}, {:.1}), 尺寸({:.1}x{:.1}), 原始尺寸({}x{})",
                       position.0, position.1, size.0, size.1, original_size.0, original_size.1);
         }
     }
@@ -568,17 +533,17 @@ impl ImageEditorState {
         if let Some(processor) = &self.processor {
             let display_scale = processor.display_scale();
             let (orig_width, orig_height) = processor.dimensions();
-            
+
             let adjusted_x = screen_x + self.cursor_offset.0;
             let adjusted_y = screen_y + self.cursor_offset.1;
-            
+
             let pixel_x = (adjusted_x / display_scale).clamp(0.0, orig_width as f32 - 1.0);
             let pixel_y = (adjusted_y / display_scale).clamp(0.0, orig_height as f32 - 1.0);
-            
-            log::info!("坐标转换: 屏幕({:.1}, {:.1}) + 偏移({:.1}, {:.1}) -> 图片({}, {}) [缩放:{:.3}]", 
+
+            log::info!("坐标转换: 屏幕({:.1}, {:.1}) + 偏移({:.1}, {:.1}) -> 图片({}, {}) [缩放:{:.3}]",
                       screen_x, screen_y, self.cursor_offset.0, self.cursor_offset.1,
                       pixel_x as u32, pixel_y as u32, display_scale);
-            
+
             Some((pixel_x as u32, pixel_y as u32))
         } else {
             None
