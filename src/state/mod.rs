@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 mod message;
-mod structures;
+pub mod structures;
 
 pub use message::Message;
-pub use structures::{MouseEvent, ImageLayoutInfo};
+pub use structures::{MouseEvent, ImageLayoutInfo, InputType};
 
 #[derive(Clone)]
 pub struct ImageEditorState {
@@ -35,6 +35,7 @@ pub struct ImageEditorState {
 
     pub last_mouse_event: Option<MouseEvent>,
     pub image_layout_info: Option<ImageLayoutInfo>,
+    pub input_manager: image_processor::InputManager,
 }
 
 impl ImageEditorState {
@@ -64,6 +65,7 @@ impl ImageEditorState {
             cursor_offset: (8.0, 8.0),
             last_mouse_event: None,
             image_layout_info: None,
+            input_manager: image_processor::InputManager::new(structures::DeviceConfig::default()),
         }
     }
 
@@ -317,12 +319,25 @@ impl ImageEditorState {
             MouseMoved(point) => {
                 let screen_x = point.x;
                 let screen_y = point.y;
-                // 记录鼠标事件
-                self.last_mouse_event = Some(MouseEvent {
+                
+                let raw_event = MouseEvent {
                     screen_x,
                     screen_y,
+                    pressure: 1.0,
+                    tilt: (0.0, 0.0),
+                    input_type: InputType::Mouse,
                     timestamp: Instant::now(),
-                });
+                };
+
+                // 使用 InputManager 处理坐标（平滑、校准等）
+                let processed_event = self.input_manager.process(raw_event);
+                
+                // 更新坐标为平滑后的值
+                let screen_x = processed_event.screen_x;
+                let screen_y = processed_event.screen_y;
+
+                // 记录鼠标事件
+                self.last_mouse_event = Some(processed_event);
 
                 // 转换为图片坐标
                 if let Some((img_x, img_y)) = self.screen_to_image_coords(screen_x, screen_y) {

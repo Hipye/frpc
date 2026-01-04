@@ -14,11 +14,13 @@ mod rect;
 mod mosaic;
 mod drawing;
 mod arrow;
+mod input_manager;
 
 pub use error::ImageProcessorError;
 pub use rect::Rect;
 pub use mosaic::{MosaicCache, MosaicProcessor};
 pub use arrow::ArrowProcessor;
+pub use input_manager::InputManager;
 
 const DISPLAY_MAX_SIZE: u32 = 2048;
 
