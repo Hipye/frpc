@@ -30,4 +30,7 @@ pub enum Message {
     ToggleCropMode,
     PerformCrop,
     CancelCrop,
+    Tick(std::time::Instant),
+    UpdateMosaicGranularity(u32),
+    ToggleAutoDegrade(bool),
 }

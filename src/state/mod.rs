@@ -44,6 +44,15 @@ pub struct ImageEditorState {
     pub is_selecting_crop: bool,
     pub crop_start: Option<(u32, u32)>,
     pub crop_end: Option<(u32, u32)>,
+
+    // Performance and Animation
+    pub arrow_pos: iced::Point,
+    pub target_arrow_pos: iced::Point,
+    pub last_tick: Instant,
+    pub fps: f32,
+    pub mosaic_granularity: u32,
+    pub performance_warning: bool,
+    pub auto_degrade_active: bool,
 }
 
 impl ImageEditorState {
@@ -81,6 +90,14 @@ impl ImageEditorState {
             is_selecting_crop: false,
             crop_start: None,
             crop_end: None,
+
+            arrow_pos: iced::Point::ORIGIN,
+            target_arrow_pos: iced::Point::ORIGIN,
+            last_tick: Instant::now(),
+            fps: 0.0,
+            mosaic_granularity: 10,
+            performance_warning: false,
+            auto_degrade_active: false,
         }
     }
 
@@ -425,11 +442,14 @@ impl ImageEditorState {
             }
 
             MouseMoved(point, scale) => {
-                let screen_x = point.x;
-                let screen_y = point.y;
-                self.current_scale = scale;
-                
-                let raw_event = MouseEvent {
+        let screen_x = point.x;
+        let screen_y = point.y;
+        self.current_scale = scale;
+        
+        // 更新目标位置用于平滑跟随
+        self.target_arrow_pos = point;
+
+        let raw_event = MouseEvent {
                     screen_x,
                     screen_y,
                     pressure: 1.0,
@@ -582,6 +602,47 @@ impl ImageEditorState {
 
             UpdateArrowEndY(y) => {
                 self.arrow_end_y = y;
+                Command::none()
+            }
+
+            Tick(now) => {
+                let dt = now.duration_since(self.last_tick).as_secs_f32();
+                self.last_tick = now;
+
+                if dt > 0.0 {
+                    let current_fps = 1.0 / dt;
+                    // 指数加权平均，平滑 FPS 显示
+                    self.fps = self.fps * 0.9 + current_fps * 0.1;
+                }
+
+                // 性能降级策略：如果 FPS 低于 45 且开启了自动降级
+                if self.fps < 45.0 && self.fps > 5.0 {
+                    self.performance_warning = true;
+                    if self.auto_degrade_active && self.mosaic_granularity < 30 {
+                        self.mosaic_granularity += 1;
+                    }
+                } else if self.fps > 55.0 {
+                    self.performance_warning = false;
+                    if self.auto_degrade_active && self.mosaic_granularity > 10 {
+                        self.mosaic_granularity -= 1;
+                    }
+                }
+
+                // 亚像素级精度的平滑跟随 (Lerp 系数 0.25)
+                let lerp_factor = 0.25;
+                self.arrow_pos.x = self.arrow_pos.x + (self.target_arrow_pos.x - self.arrow_pos.x) * lerp_factor;
+                self.arrow_pos.y = self.arrow_pos.y + (self.target_arrow_pos.y - self.arrow_pos.y) * lerp_factor;
+
+                Command::none()
+            }
+
+            UpdateMosaicGranularity(v) => {
+                self.mosaic_granularity = v;
+                Command::none()
+            }
+
+            ToggleAutoDegrade(active) => {
+                self.auto_degrade_active = active;
                 Command::none()
             }
 
