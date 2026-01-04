@@ -68,6 +68,21 @@ impl Application for ImageEditorState {
                     } else {
                         iced::theme::Button::Secondary
                     }),
+                    button(
+                        if self.is_crop_mode_active {
+                            "结束裁剪"
+                        } else {
+                            "区域裁剪"
+                        }
+                    )
+                    .on_press(Message::ToggleCropMode)
+                    .padding([4, 8])
+                    .width(Length::Fixed(100.0))
+                    .style(if self.is_crop_mode_active {
+                        iced::theme::Button::Primary
+                    } else {
+                        iced::theme::Button::Secondary
+                    }),
                     button("新建").on_press(Message::NewImage).padding([4, 8]).width(Length::Fixed(60.0)),
                     button("打开").on_press(Message::OpenImage).padding([4, 8]).width(Length::Fixed(60.0)),
                     button("保存").on_press(Message::SaveImage).padding([4, 8]).width(Length::Fixed(60.0)),
@@ -225,6 +240,56 @@ impl Application for ImageEditorState {
             .style(iced::theme::Container::Box)
         );
 
+        // 裁剪工具板
+        let crop_controls: Element<Message> = Element::from(
+            container(
+                column![
+                    text("裁剪工具").size(14)
+                        .style(if self.is_crop_mode_active {
+                            iced::theme::Text::Color(iced::Color::from_rgb(0.2, 0.6, 0.2))
+                        } else {
+                            iced::theme::Text::Default
+                        }),
+                    Space::with_height(8),
+                    if self.is_crop_mode_active {
+                        column![
+                            text("使用说明:").size(12),
+                            text("1. 在图片上按下鼠标").size(10),
+                            text("2. 拖动选择区域").size(10),
+                            text("3. 点击确认或结束裁剪以完成").size(10),
+                        ]
+                        .spacing(2)
+                    } else {
+                        column![
+                            text("点击'区域裁剪'按钮").size(12),
+                            text("启用裁剪模式").size(10),
+                        ]
+                        .spacing(2)
+                    },
+                    Space::with_height(8),
+                    if let (Some(start), Some(end)) = (self.crop_start, self.crop_end) {
+                         let width = (start.0 as i32 - end.0 as i32).abs();
+                         let height = (start.1 as i32 - end.1 as i32).abs();
+                         column![
+                             text(format!("选区: {}x{}", width, height)).size(11),
+                             Space::with_height(4),
+                             row![
+                                 button("确认裁剪").on_press(Message::PerformCrop).padding([4, 8]),
+                                 button("取消").on_press(Message::CancelCrop).padding([4, 8]),
+                             ].spacing(8)
+                         ].spacing(4)
+                    } else {
+                        column![
+                            text("未选择区域").size(11)
+                        ].spacing(4)
+                    }
+                ]
+                .spacing(4)
+                .padding(12)
+            )
+            .style(iced::theme::Container::Box)
+        );
+
         let image_display: Element<Message> = if let Some(processor) = &self.processor {
             let handle = if self.is_drawing_arrow {
                 if let (Some(start), Some(end)) = (self.arrow_start, self.temp_arrow_end) {
@@ -232,6 +297,12 @@ impl Application for ImageEditorState {
                 } else {
                     processor.to_image_handle()
                 }
+            } else if self.is_crop_mode_active {
+                 if let (Some(start), Some(end)) = (self.crop_start, self.crop_end) {
+                     processor.get_preview_with_crop(start, end)
+                 } else {
+                     processor.to_image_handle()
+                 }
             } else {
                 processor.to_image_handle()
             };
@@ -291,6 +362,8 @@ impl Application for ImageEditorState {
                     mosaic_controls,
                     Space::with_height(12),
                     arrow_controls,
+                    Space::with_height(12),
+                    crop_controls,
                     Space::with_height(12),
                     // 图片信息
                     Element::from(

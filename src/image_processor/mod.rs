@@ -188,10 +188,92 @@ impl ImageProcessor {
         }
     }
 
+    pub fn get_preview_with_crop(&self, start: (u32, u32), end: (u32, u32)) -> ImageHandle {
+        let mut buffer = if let Some(ref display_buffer) = self.display_buffer {
+            display_buffer.clone()
+        } else {
+            self.image_buffer.clone()
+        };
+
+        let scale = self.display_scale;
+        
+        // Convert coordinates to display space
+        let x1 = (start.0 as f32 * scale) as u32;
+        let y1 = (start.1 as f32 * scale) as u32;
+        let x2 = (end.0 as f32 * scale) as u32;
+        let y2 = (end.1 as f32 * scale) as u32;
+        
+        let start_x = x1.min(x2);
+        let start_y = y1.min(y2);
+        let end_x = x1.max(x2);
+        let end_y = y1.max(y2);
+        
+        let width = buffer.width();
+        let height = buffer.height();
+        
+        // Apply mask to non-selected area
+        for y in 0..height {
+            for x in 0..width {
+                if x < start_x || x > end_x || y < start_y || y > end_y {
+                    let pixel = buffer.get_pixel_mut(x, y);
+                    let Rgba([r, g, b, a]) = *pixel;
+                    // Darken the pixel (50% brightness)
+                    *pixel = Rgba([r / 3, g / 3, b / 3, a]);
+                }
+            }
+        }
+        
+        let color = Rgba([0, 255, 0, 255]); // Green
+        
+        // Simple line drawing
+        for x in start_x..=end_x {
+            if x < width {
+                if start_y < height { buffer.put_pixel(x, start_y, color); }
+                if end_y < height { buffer.put_pixel(x, end_y, color); }
+                // Thicker lines
+                if start_y > 0 && start_y - 1 < height { buffer.put_pixel(x, start_y - 1, color); }
+                if end_y + 1 < height { buffer.put_pixel(x, end_y + 1, color); }
+            }
+        }
+        
+        for y in start_y..=end_y {
+            if y < height {
+                if start_x < width { buffer.put_pixel(start_x, y, color); }
+                if end_x < width { buffer.put_pixel(end_x, y, color); }
+                // Thicker lines
+                if start_x > 0 && start_x - 1 < width { buffer.put_pixel(start_x - 1, y, color); }
+                if end_x + 1 < width { buffer.put_pixel(end_x + 1, y, color); }
+            }
+        }
+        
+        let (w, h) = (buffer.width(), buffer.height());
+        ImageHandle::from_pixels(w, h, buffer.into_raw())
+    }
+
     pub fn clear_arrow(&mut self) {
         self.arrows.clear();
         self.image_buffer = self.original_buffer.clone();
         self.refresh_display_buffer();
+    }
+
+    /// 裁剪图像
+    pub fn crop(&mut self, x: u32, y: u32, width: u32, height: u32) {
+        use image::imageops::crop;
+        
+        let cropped_image = crop(&mut self.image_buffer, x, y, width, height).to_image();
+        let cropped_original = crop(&mut self.original_buffer, x, y, width, height).to_image();
+        
+        self.image_buffer = cropped_image;
+        self.original_buffer = cropped_original;
+        
+        // 裁剪后需要清空箭头，因为坐标系变了
+        self.arrows.clear();
+        self.mosaic_cache = None;
+        
+        // 更新显示缓冲区
+        let (display_buffer, display_scale) = Self::create_display_buffer(&self.image_buffer);
+        self.display_buffer = Some(display_buffer);
+        self.display_scale = display_scale;
     }
 
     pub fn reset_to_original(&mut self) {

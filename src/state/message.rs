@@ -26,4 +26,7 @@ pub enum Message {
     ClearArrow,
     ResetImage,
     CancelArrow,
+    ToggleCropMode,
+    PerformCrop,
+    CancelCrop,
 }

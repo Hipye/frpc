@@ -36,6 +36,12 @@ pub struct ImageEditorState {
     pub last_mouse_event: Option<MouseEvent>,
     pub image_layout_info: Option<ImageLayoutInfo>,
     pub input_manager: image_processor::InputManager,
+
+    // Crop State
+    pub is_crop_mode_active: bool,
+    pub is_selecting_crop: bool,
+    pub crop_start: Option<(u32, u32)>,
+    pub crop_end: Option<(u32, u32)>,
 }
 
 impl ImageEditorState {
@@ -66,6 +72,11 @@ impl ImageEditorState {
             last_mouse_event: None,
             image_layout_info: None,
             input_manager: image_processor::InputManager::new(structures::DeviceConfig::default()),
+            
+            is_crop_mode_active: false,
+            is_selecting_crop: false,
+            crop_start: None,
+            crop_end: None,
         }
     }
 
@@ -212,6 +223,9 @@ impl ImageEditorState {
                 self.is_local_mosaic_active = !self.is_local_mosaic_active;
                 if self.is_local_mosaic_active {
                     self.is_arrow_mode_active = false;
+                    self.is_crop_mode_active = false;
+                    self.crop_start = None;
+                    self.crop_end = None;
                 }
                 self.status_message = if self.is_local_mosaic_active {
                     "局部马赛克模式已激活 - 在图片上拖动鼠标涂抹".to_string()
@@ -225,6 +239,9 @@ impl ImageEditorState {
                 self.is_arrow_mode_active = !self.is_arrow_mode_active;
                 if self.is_arrow_mode_active {
                     self.is_local_mosaic_active = false;
+                    self.is_crop_mode_active = false;
+                    self.crop_start = None;
+                    self.crop_end = None;
                     self.arrow_start = None;
                     self.arrow_end = None;
                     self.temp_arrow_end = None;
@@ -233,6 +250,75 @@ impl ImageEditorState {
                     self.is_drawing_arrow = false;
                     self.status_message = "箭头模式已禁用".to_string();
                 }
+                Command::none()
+            }
+
+            ToggleCropMode => {
+                if self.is_crop_mode_active {
+                    // 如果有选区，则执行裁剪
+                    if self.crop_start.is_some() && self.crop_end.is_some() {
+                        return Command::perform(async {}, |_| Message::PerformCrop);
+                    }
+                    
+                    // 否则直接退出
+                    self.is_crop_mode_active = false;
+                    self.is_selecting_crop = false;
+                    self.crop_start = None;
+                    self.crop_end = None;
+                    self.status_message = "裁剪模式已禁用".to_string();
+                } else {
+                    self.is_crop_mode_active = true;
+                    self.is_local_mosaic_active = false;
+                    self.is_arrow_mode_active = false;
+                    self.crop_start = None;
+                    self.crop_end = None;
+                    self.status_message = "裁剪模式已激活 - 拖动鼠标选择区域".to_string();
+                }
+                Command::none()
+            }
+
+            PerformCrop => {
+                if let (Some(start), Some(end)) = (self.crop_start, self.crop_end) {
+                    let x = start.0.min(end.0);
+                    let y = start.1.min(end.1);
+                    let width = (start.0 as i32 - end.0 as i32).abs() as u32;
+                    let height = (start.1 as i32 - end.1 as i32).abs() as u32;
+
+                    if width > 0 && height > 0 {
+                        if let Some(processor) = &mut self.processor {
+                            processor.crop(x, y, width, height);
+                            self.status_message = format!("裁剪完成: {}x{}", width, height);
+                            
+                            // 更新图片信息
+                             let (new_w, new_h) = processor.dimensions();
+                             if let Some(path) = &self.current_file_path {
+                                 self.image_info = format!(
+                                     "{} ({}x{})",
+                                     path.display(),
+                                     new_w,
+                                     new_h
+                                 );
+                             } else {
+                                 self.image_info = format!(
+                                     "未保存图片 ({}x{})",
+                                     new_w,
+                                     new_h
+                                 );
+                             }
+                        }
+                    }
+                }
+                self.is_crop_mode_active = false;
+                self.crop_start = None;
+                self.crop_end = None;
+                Command::none()
+            }
+
+            CancelCrop => {
+                self.is_crop_mode_active = false;
+                self.crop_start = None;
+                self.crop_end = None;
+                self.status_message = "已取消裁剪".to_string();
                 Command::none()
             }
 
@@ -265,8 +351,14 @@ impl ImageEditorState {
                             self.temp_arrow_end = Some((img_x, img_y));
                             self.status_message = format!("开始绘制箭头: ({}, {})", img_x, img_y);
                             Command::none()
+                        } else if self.is_crop_mode_active {
+                            self.is_selecting_crop = true;
+                            self.crop_start = Some((img_x, img_y));
+                            self.crop_end = Some((img_x, img_y));
+                            self.status_message = format!("开始选择区域: ({}, {})", img_x, img_y);
+                            Command::none()
                         } else {
-                            self.status_message = "请先启用马赛克或箭头模式".to_string();
+                            self.status_message = "请先启用马赛克、箭头或裁剪模式".to_string();
                             Command::none()
                         }
                     } else {
@@ -311,6 +403,12 @@ impl ImageEditorState {
                         self.is_drawing_arrow = false;
                         self.arrow_start = None;
                         self.temp_arrow_end = None;
+                    } else if self.is_selecting_crop {
+                        if let Some((img_x, img_y)) = self.screen_to_image_coords(screen_x, screen_y) {
+                            self.crop_end = Some((img_x, img_y));
+                            self.status_message = "区域选择完成".to_string();
+                        }
+                        self.is_selecting_crop = false;
                     }
                 }
                 Command::none()
@@ -352,6 +450,8 @@ impl ImageEditorState {
                     } else if self.is_arrow_mode_active && self.is_drawing_arrow {
                         // 更新临时箭头终点
                         self.temp_arrow_end = Some((img_x, img_y));
+                    } else if self.is_crop_mode_active && self.is_selecting_crop {
+                        self.crop_end = Some((img_x, img_y));
                     }
                 }
 
