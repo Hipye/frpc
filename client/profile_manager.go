@@ -16,6 +16,7 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,9 +41,12 @@ type ProfileInfo struct {
 
 // ProfileManager manages configuration profiles
 type ProfileManager struct {
-	profilesDir      string
-	activeProfileName string
+	profilesDir        string
+	activeProfileName  string
+	activeProfileNames map[string]struct{}
 }
+
+var ErrProfileExists = errors.New("profile already exists")
 
 // NewProfileManager creates a new profile manager
 func NewProfileManager(configFilePath string) (*ProfileManager, error) {
@@ -78,12 +82,24 @@ func (pm *ProfileManager) GetProfilesDir() string {
 
 // SetActiveProfile sets the currently active profile name
 func (pm *ProfileManager) SetActiveProfile(name string) {
+	if pm.activeProfileNames == nil {
+		pm.activeProfileNames = make(map[string]struct{})
+	}
 	pm.activeProfileName = name
+	pm.activeProfileNames[name] = struct{}{}
 }
 
 // GetActiveProfile returns the currently active profile name
 func (pm *ProfileManager) GetActiveProfile() string {
 	return pm.activeProfileName
+}
+
+func (pm *ProfileManager) IsActiveProfile(name string) bool {
+	if pm.activeProfileNames == nil {
+		return name == pm.activeProfileName
+	}
+	_, ok := pm.activeProfileNames[name]
+	return ok
 }
 
 // ListProfiles returns a list of all available profiles
@@ -145,7 +161,7 @@ func (pm *ProfileManager) getProfileInfo(name, filePath string) (ProfileInfo, er
 		ServerAddr:   cfg.ServerAddr,
 		ServerPort:   cfg.ServerPort,
 		LastModified: stat.ModTime(),
-		IsActive:     name == pm.activeProfileName,
+		IsActive:     pm.IsActiveProfile(name),
 		FilePath:     filePath,
 	}, nil
 }
@@ -163,6 +179,16 @@ func (pm *ProfileManager) GetProfile(name string) (string, error) {
 	}
 
 	return string(content), nil
+}
+
+func (pm *ProfileManager) CreateProfile(name, content string) error {
+	if name == "" {
+		return fmt.Errorf("profile name cannot be empty")
+	}
+	if pm.profileExists(name) {
+		return fmt.Errorf("%w: %s", ErrProfileExists, name)
+	}
+	return pm.SaveProfile(name, content)
 }
 
 // SaveProfile saves or updates a profile
@@ -195,7 +221,7 @@ func (pm *ProfileManager) DeleteProfile(name string) error {
 		return fmt.Errorf("profile name cannot be empty")
 	}
 
-	if name == pm.activeProfileName {
+	if pm.IsActiveProfile(name) {
 		return fmt.Errorf("cannot delete active profile")
 	}
 
@@ -241,6 +267,18 @@ func (pm *ProfileManager) getProfilePath(name string) string {
 
 	// Default to .toml if not found
 	return filepath.Join(pm.profilesDir, fmt.Sprintf("profile_%s.toml", name))
+}
+
+func (pm *ProfileManager) profileExists(name string) bool {
+	extensions := []string{".toml", ".yaml", ".yml", ".json"}
+	for _, ext := range extensions {
+		fileName := fmt.Sprintf("profile_%s%s", name, ext)
+		filePath := filepath.Join(pm.profilesDir, fileName)
+		if _, err := os.Stat(filePath); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // validateConfig validates a configuration string

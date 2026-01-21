@@ -20,6 +20,7 @@ import (
 	"net"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/samber/lo"
 
@@ -30,6 +31,8 @@ import (
 	"github.com/fatedier/frp/pkg/util/xlog"
 	"github.com/fatedier/frp/pkg/vnet"
 )
+
+const reAddDelay = 500 * time.Millisecond
 
 type Manager struct {
 	proxies            map[string]*Wrapper
@@ -86,6 +89,7 @@ func (pm *Manager) SetInWorkConnCallback(cb func(*v1.ProxyBaseConfig, net.Conn, 
 func (pm *Manager) Close() {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
+	pm.closed = true
 	for _, pxy := range pm.proxies {
 		pxy.Stop()
 	}
@@ -142,9 +146,9 @@ func (pm *Manager) UpdateAll(proxyCfgs []v1.ProxyConfigurer) {
 		return c.GetBaseConfig().Name
 	})
 	pm.mu.Lock()
-	defer pm.mu.Unlock()
 
 	delPxyNames := make([]string, 0)
+	reAddCfgs := make([]v1.ProxyConfigurer, 0)
 	for name, pxy := range pm.proxies {
 		del := false
 		cfg, ok := proxyCfgsMap[name]
@@ -156,6 +160,9 @@ func (pm *Manager) UpdateAll(proxyCfgs []v1.ProxyConfigurer) {
 			delPxyNames = append(delPxyNames, name)
 			delete(pm.proxies, name)
 			pxy.Stop()
+			if ok {
+				reAddCfgs = append(reAddCfgs, cfg)
+			}
 		}
 	}
 	if len(delPxyNames) > 0 {
@@ -166,6 +173,18 @@ func (pm *Manager) UpdateAll(proxyCfgs []v1.ProxyConfigurer) {
 	for _, cfg := range proxyCfgs {
 		name := cfg.GetBaseConfig().Name
 		if _, ok := pm.proxies[name]; !ok {
+			if _, reAdd := proxyCfgsMap[name]; reAdd {
+				skip := false
+				for _, pending := range reAddCfgs {
+					if pending.GetBaseConfig().Name == name {
+						skip = true
+						break
+					}
+				}
+				if skip {
+					continue
+				}
+			}
 			pxy := NewWrapper(pm.ctx, cfg, pm.clientCfg, pm.encryptionKey, pm.HandleEvent, pm.msgTransporter, pm.vnetController)
 			if pm.inWorkConnCallback != nil {
 				pxy.SetInWorkConnCallback(pm.inWorkConnCallback)
@@ -179,4 +198,32 @@ func (pm *Manager) UpdateAll(proxyCfgs []v1.ProxyConfigurer) {
 	if len(addPxyNames) > 0 {
 		xl.Infof("proxy added: %s", addPxyNames)
 	}
+	pm.mu.Unlock()
+
+	for _, cfg := range reAddCfgs {
+		go pm.reAddProxy(cfg)
+	}
+}
+
+func (pm *Manager) reAddProxy(cfg v1.ProxyConfigurer) {
+	time.Sleep(reAddDelay)
+	pm.mu.Lock()
+	if pm.closed {
+		pm.mu.Unlock()
+		return
+	}
+	name := cfg.GetBaseConfig().Name
+	if _, ok := pm.proxies[name]; ok {
+		pm.mu.Unlock()
+		return
+	}
+	pxy := NewWrapper(pm.ctx, cfg, pm.clientCfg, pm.encryptionKey, pm.HandleEvent, pm.msgTransporter, pm.vnetController)
+	if pm.inWorkConnCallback != nil {
+		pxy.SetInWorkConnCallback(pm.inWorkConnCallback)
+	}
+	pm.proxies[name] = pxy
+	pm.mu.Unlock()
+	pxy.Start()
+	xl := xlog.FromContextSafe(pm.ctx)
+	xl.Infof("proxy added: %s", []string{name})
 }

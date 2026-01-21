@@ -17,12 +17,14 @@ package client
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"time"
@@ -395,7 +397,12 @@ func (svr *Service) apiCreateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := svr.profileManager.SaveProfile(req.Name, req.Content); err != nil {
+	if err := svr.profileManager.CreateProfile(req.Name, req.Content); err != nil {
+		if errors.Is(err, ErrProfileExists) {
+			res.Code = http.StatusConflict
+			res.Msg = err.Error()
+			return
+		}
 		res.Code = 400
 		res.Msg = err.Error()
 		return
@@ -553,17 +560,72 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Update the configuration
-	if err := svr.UpdateAllConfigurer(proxyCfgs, visitorCfgs); err != nil {
+	svr.cfgMu.RLock()
+	existingProxyCfgs := append([]v1.ProxyConfigurer(nil), svr.proxyCfgs...)
+	existingVisitorCfgs := append([]v1.VisitorConfigurer(nil), svr.visitorCfgs...)
+	currentCommon := svr.common
+	svr.cfgMu.RUnlock()
+
+	if len(existingProxyCfgs) > 0 || len(existingVisitorCfgs) > 0 {
+		if currentCommon != nil {
+			if currentCommon.ServerAddr != cfg.ClientCommonConfig.ServerAddr || currentCommon.ServerPort != cfg.ClientCommonConfig.ServerPort {
+				res.Code = http.StatusConflict
+				res.Msg = "profile server config differs from active config"
+				return
+			}
+		}
+	}
+
+	existingProxyByName := make(map[string]v1.ProxyConfigurer, len(existingProxyCfgs))
+	mergedProxyCfgs := append([]v1.ProxyConfigurer(nil), existingProxyCfgs...)
+	for _, existing := range existingProxyCfgs {
+		existingProxyByName[existing.GetBaseConfig().Name] = existing
+	}
+	for _, incoming := range proxyCfgs {
+		name := incoming.GetBaseConfig().Name
+		if existing, ok := existingProxyByName[name]; ok {
+			if !reflect.DeepEqual(existing, incoming) {
+				res.Code = http.StatusConflict
+				res.Msg = fmt.Sprintf("proxy name conflict: %s", name)
+				return
+			}
+			continue
+		}
+		existingProxyByName[name] = incoming
+		mergedProxyCfgs = append(mergedProxyCfgs, incoming)
+	}
+
+	existingVisitorByName := make(map[string]v1.VisitorConfigurer, len(existingVisitorCfgs))
+	mergedVisitorCfgs := append([]v1.VisitorConfigurer(nil), existingVisitorCfgs...)
+	for _, existing := range existingVisitorCfgs {
+		existingVisitorByName[existing.GetBaseConfig().Name] = existing
+	}
+	for _, incoming := range visitorCfgs {
+		name := incoming.GetBaseConfig().Name
+		if existing, ok := existingVisitorByName[name]; ok {
+			if !reflect.DeepEqual(existing, incoming) {
+				res.Code = http.StatusConflict
+				res.Msg = fmt.Sprintf("visitor name conflict: %s", name)
+				return
+			}
+			continue
+		}
+		existingVisitorByName[name] = incoming
+		mergedVisitorCfgs = append(mergedVisitorCfgs, incoming)
+	}
+
+	if err := svr.UpdateAllConfigurer(mergedProxyCfgs, mergedVisitorCfgs); err != nil {
 		res.Code = 500
 		res.Msg = fmt.Sprintf("failed to activate profile: %v", err)
 		return
 	}
 
-	if err := svr.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
-		res.Code = 500
-		res.Msg = fmt.Sprintf("failed to update common config: %v", err)
-		return
+	if len(existingProxyCfgs) == 0 && len(existingVisitorCfgs) == 0 {
+		if err := svr.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
+			res.Code = 500
+			res.Msg = fmt.Sprintf("failed to update common config: %v", err)
+			return
+		}
 	}
 
 	// Mark this profile as active

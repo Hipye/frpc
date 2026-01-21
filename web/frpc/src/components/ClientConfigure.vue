@@ -3,7 +3,9 @@
     <el-row id="head">
       <el-button type="primary" @click="fetchData">Refresh</el-button>
       <el-button type="primary" @click="uploadConfig">Upload</el-button>
-      <el-button type="success" @click="triggerFileInput">Import File</el-button>
+      <el-button type="success" @click="triggerFileInput"
+        >Import File</el-button
+      >
       <input
         type="file"
         ref="fileInput"
@@ -76,7 +78,7 @@ const uploadConfig = () => {
       confirmButtonText: 'Yes',
       cancelButtonText: 'No',
       type: 'warning',
-    }
+    },
   )
     .then(() => {
       if (textarea.value == '') {

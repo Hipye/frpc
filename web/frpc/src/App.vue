@@ -27,10 +27,11 @@
             default-active="1"
             mode="vertical"
             theme="light"
-            router="false"
+            router="true"
             @select="handleSelect"
           >
             <el-menu-item index="/">Overview</el-menu-item>
+            <el-menu-item index="/profiles">Profiles</el-menu-item>
             <el-menu-item index="/configure">Configure</el-menu-item>
             <el-menu-item index="">Help</el-menu-item>
           </el-menu>
@@ -65,7 +66,11 @@ const handleSelect = (key: string) => {
 <style>
 body {
   margin: 0px;
-  font-family: -apple-system, BlinkMacSystemFont, Helvetica Neue, sans-serif;
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    Helvetica Neue,
+    sans-serif;
 }
 
 header {
