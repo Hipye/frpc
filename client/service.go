@@ -134,6 +134,9 @@ type Service struct {
 	// profile manager for managing multiple configuration profiles
 	profileManager *ProfileManager
 
+	childServicesMu sync.RWMutex
+	childServices   map[string]*Service
+
 	// service context
 	ctx context.Context
 	// call cancel to stop service
@@ -187,6 +190,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 		connectorCreator: options.ConnectorCreator,
 		handleWorkConnCb: options.HandleWorkConnCb,
 		loginSignal:      make(chan struct{}, 1),
+		childServices:    make(map[string]*Service),
 	}
 	if webServer != nil {
 		webServer.RouteRegister(s.registerRouteHandlers)
@@ -475,6 +479,12 @@ func (svr *Service) stop() {
 		svr.webServer.Close()
 		svr.webServer = nil
 	}
+	svr.childServicesMu.Lock()
+	for _, child := range svr.childServices {
+		child.GracefulClose(svr.gracefulShutdownDuration)
+	}
+	svr.childServices = make(map[string]*Service)
+	svr.childServicesMu.Unlock()
 }
 
 func (svr *Service) getProxyStatus(name string) (*proxy.WorkingStatus, bool) {
@@ -492,6 +502,63 @@ func (svr *Service) StatusExporter() StatusExporter {
 	return &statusExporterImpl{
 		getProxyStatusFunc: svr.getProxyStatus,
 	}
+}
+
+func (svr *Service) serverKey(common *v1.ClientCommonConfig) string {
+	return fmt.Sprintf("%s:%d", common.ServerAddr, common.ServerPort)
+}
+
+func (svr *Service) listServices() []*Service {
+	services := []*Service{svr}
+	svr.childServicesMu.RLock()
+	for _, child := range svr.childServices {
+		services = append(services, child)
+	}
+	svr.childServicesMu.RUnlock()
+	return services
+}
+
+func (svr *Service) ensureChildService(common *v1.ClientCommonConfig) (*Service, bool, error) {
+	key := svr.serverKey(common)
+	svr.childServicesMu.RLock()
+	if child, ok := svr.childServices[key]; ok {
+		svr.childServicesMu.RUnlock()
+		return child, false, nil
+	}
+	svr.childServicesMu.RUnlock()
+
+	cfgCopy := *common
+	cfgCopy.WebServer = v1.WebServerConfig{}
+
+	child, err := NewService(ServiceOptions{
+		Common:         &cfgCopy,
+		ProxyCfgs:      []v1.ProxyConfigurer{},
+		VisitorCfgs:    []v1.VisitorConfigurer{},
+		UnsafeFeatures: svr.unsafeFeatures,
+		ConfigFilePath: "embedded",
+	})
+	if err != nil {
+		return nil, false, err
+	}
+
+	svr.childServicesMu.Lock()
+	if existing, ok := svr.childServices[key]; ok {
+		svr.childServicesMu.Unlock()
+		child.Close()
+		return existing, false, nil
+	}
+	if svr.childServices == nil {
+		svr.childServices = make(map[string]*Service)
+	}
+	svr.childServices[key] = child
+	svr.childServicesMu.Unlock()
+
+	go func() {
+		if err := child.Run(context.Background()); err != nil {
+			log.Warnf("child service for %s exited: %v", key, err)
+		}
+	}()
+	return child, true, nil
 }
 
 type StatusExporter interface {

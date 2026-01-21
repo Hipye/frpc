@@ -195,32 +195,34 @@ func (svr *Service) apiStatus(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(buf)
 	}()
 
-	svr.ctlMu.RLock()
-	ctl := svr.ctl
-	svr.ctlMu.RUnlock()
-	if ctl == nil {
-		svr.cfgMu.RLock()
-		proxyCfgs := svr.proxyCfgs
-		svr.cfgMu.RUnlock()
+	for _, service := range svr.listServices() {
+		service.ctlMu.RLock()
+		ctl := service.ctl
+		service.ctlMu.RUnlock()
+		if ctl == nil {
+			service.cfgMu.RLock()
+			proxyCfgs := service.proxyCfgs
+			service.cfgMu.RUnlock()
 
-		for _, cfg := range proxyCfgs {
-			baseCfg := cfg.GetBaseConfig()
-			psr := ProxyStatusResp{
-				Name:   baseCfg.Name,
-				Type:   baseCfg.Type,
-				Status: "offline",
-				Err:    "server not connected",
+			for _, cfg := range proxyCfgs {
+				baseCfg := cfg.GetBaseConfig()
+				psr := ProxyStatusResp{
+					Name:   baseCfg.Name,
+					Type:   baseCfg.Type,
+					Status: "offline",
+					Err:    "server not connected",
+				}
+				if baseCfg.LocalPort != 0 {
+					psr.LocalAddr = net.JoinHostPort(baseCfg.LocalIP, strconv.Itoa(baseCfg.LocalPort))
+				}
+				psr.Plugin = baseCfg.Plugin.Type
+				res[baseCfg.Type] = append(res[baseCfg.Type], psr)
 			}
-			if baseCfg.LocalPort != 0 {
-				psr.LocalAddr = net.JoinHostPort(baseCfg.LocalIP, strconv.Itoa(baseCfg.LocalPort))
-			}
-			psr.Plugin = baseCfg.Plugin.Type
-			res[baseCfg.Type] = append(res[baseCfg.Type], psr)
+			continue
 		}
-	} else {
 		ps := ctl.pm.GetAllProxyStatus()
 		for _, status := range ps {
-			res[status.Type] = append(res[status.Type], NewProxyStatusResp(status, svr.common.ServerAddr))
+			res[status.Type] = append(res[status.Type], NewProxyStatusResp(status, service.common.ServerAddr))
 		}
 	}
 
@@ -560,11 +562,31 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	target := svr
 	svr.cfgMu.RLock()
-	existingProxyCfgs := append([]v1.ProxyConfigurer(nil), svr.proxyCfgs...)
-	existingVisitorCfgs := append([]v1.VisitorConfigurer(nil), svr.visitorCfgs...)
-	currentCommon := svr.common
+	mainProxyCfgs := append([]v1.ProxyConfigurer(nil), svr.proxyCfgs...)
+	mainVisitorCfgs := append([]v1.VisitorConfigurer(nil), svr.visitorCfgs...)
+	mainCommon := svr.common
 	svr.cfgMu.RUnlock()
+
+	mainHasCfg := len(mainProxyCfgs) > 0 || len(mainVisitorCfgs) > 0
+	mainSameServer := mainCommon != nil && mainCommon.ServerAddr == cfg.ClientCommonConfig.ServerAddr && mainCommon.ServerPort == cfg.ClientCommonConfig.ServerPort
+
+	if mainHasCfg && !mainSameServer {
+		child, _, err := svr.ensureChildService(&cfg.ClientCommonConfig)
+		if err != nil {
+			res.Code = 500
+			res.Msg = fmt.Sprintf("failed to start child service: %v", err)
+			return
+		}
+		target = child
+	}
+
+	target.cfgMu.RLock()
+	existingProxyCfgs := append([]v1.ProxyConfigurer(nil), target.proxyCfgs...)
+	existingVisitorCfgs := append([]v1.VisitorConfigurer(nil), target.visitorCfgs...)
+	currentCommon := target.common
+	target.cfgMu.RUnlock()
 
 	if len(existingProxyCfgs) > 0 || len(existingVisitorCfgs) > 0 {
 		if currentCommon != nil {
@@ -614,14 +636,14 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 		mergedVisitorCfgs = append(mergedVisitorCfgs, incoming)
 	}
 
-	if err := svr.UpdateAllConfigurer(mergedProxyCfgs, mergedVisitorCfgs); err != nil {
+	if err := target.UpdateAllConfigurer(mergedProxyCfgs, mergedVisitorCfgs); err != nil {
 		res.Code = 500
 		res.Msg = fmt.Sprintf("failed to activate profile: %v", err)
 		return
 	}
 
 	if len(existingProxyCfgs) == 0 && len(existingVisitorCfgs) == 0 {
-		if err := svr.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
+		if err := target.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
 			res.Code = 500
 			res.Msg = fmt.Sprintf("failed to update common config: %v", err)
 			return
