@@ -3,6 +3,14 @@
     <el-row id="head">
       <el-button type="primary" @click="fetchData">Refresh</el-button>
       <el-button type="primary" @click="uploadConfig">Upload</el-button>
+      <el-button type="success" @click="triggerFileInput">Import File</el-button>
+      <input
+        type="file"
+        ref="fileInput"
+        style="display: none"
+        accept=".toml,.ini,.json,.yaml,.yml"
+        @change="handleFileChange"
+      />
     </el-row>
     <el-input
       type="textarea"
@@ -18,6 +26,30 @@ import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 let textarea = ref('')
+const fileInput = ref<HTMLInputElement | null>(null)
+
+const triggerFileInput = () => {
+  fileInput.value?.click()
+}
+
+const handleFileChange = (event: Event) => {
+  const target = event.target as HTMLInputElement
+  if (target.files && target.files.length > 0) {
+    const file = target.files[0]
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      if (e.target?.result) {
+        textarea.value = e.target.result as string
+        ElMessage({
+          type: 'success',
+          message: 'File imported successfully',
+        })
+      }
+    }
+    reader.readAsText(file)
+    target.value = ''
+  }
+}
 
 const fetchData = () => {
   fetch('/api/config', { credentials: 'include' })

@@ -1,0 +1,1 @@
+- Use WSL (Windows Subsystem for Linux) to run make frpc for compiling the frpc binary
