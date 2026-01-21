@@ -524,6 +524,12 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := svr.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
+		res.Code = 500
+		res.Msg = fmt.Sprintf("failed to update common config: %v", err)
+		return
+	}
+
 	// Mark this profile as active
 	svr.profileManager.SetActiveProfile(name)
 

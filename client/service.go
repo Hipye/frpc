@@ -140,6 +140,9 @@ type Service struct {
 	cancel                   context.CancelCauseFunc
 	gracefulShutdownDuration time.Duration
 
+	// loginSignal is used to trigger login when manual start is enabled
+	loginSignal chan struct{}
+
 	connectorCreator func(context.Context, *v1.ClientCommonConfig) Connector
 	handleWorkConnCb func(*v1.ProxyBaseConfig, net.Conn, *msg.StartWorkConn) bool
 }
@@ -183,6 +186,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 		clientSpec:       options.ClientSpec,
 		connectorCreator: options.ConnectorCreator,
 		handleWorkConnCb: options.HandleWorkConnCb,
+		loginSignal:      make(chan struct{}, 1),
 	}
 	if webServer != nil {
 		webServer.RouteRegister(s.registerRouteHandlers)
@@ -223,6 +227,18 @@ func (svr *Service) Run(ctx context.Context) error {
 				log.Warnf("admin server exit with error: %v", err)
 			}
 		}()
+	}
+
+	// If configFilePath is empty (config-free mode), wait for manual start signal
+	if svr.configFilePath == "" {
+		log.Infof("No config file path, waiting for configuration update to start connection...")
+		select {
+		case <-svr.loginSignal:
+			log.Infof("Configuration received, starting connection...")
+		case <-svr.ctx.Done():
+			svr.stop()
+			return nil
+		}
 	}
 
 	// first login to frps
@@ -406,6 +422,35 @@ func (svr *Service) UpdateAllConfigurer(proxyCfgs []v1.ProxyConfigurer, visitorC
 
 	if ctl != nil {
 		return svr.ctl.UpdateAllConfigurer(proxyCfgs, visitorCfgs)
+	}
+	return nil
+}
+
+func (svr *Service) UpdateCommonConfig(cfg *v1.ClientCommonConfig) error {
+	svr.cfgMu.Lock()
+	svr.common = cfg
+	// Rebuild auth runtime if needed
+	authRuntime, err := auth.BuildClientAuth(&cfg.Auth)
+	if err == nil {
+		svr.auth = authRuntime
+	}
+	svr.cfgMu.Unlock()
+
+	if err != nil {
+		return fmt.Errorf("failed to rebuild auth: %v", err)
+	}
+
+	// Trigger login if waiting
+	select {
+	case svr.loginSignal <- struct{}{}:
+	default:
+		// Already running, force reconnect by closing current control
+		svr.ctlMu.RLock()
+		ctl := svr.ctl
+		svr.ctlMu.RUnlock()
+		if ctl != nil {
+			ctl.Close()
+		}
 	}
 	return nil
 }
