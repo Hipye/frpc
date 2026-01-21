@@ -21,13 +21,7 @@ body:
     description: Include the output of `frpc -v`
   validations:
     required: true
-- type: input
-  id: frps-version
-  attributes:
-    label: frps Version
-    description: Include the output of `frps -v`
-  validations:
-    required: true
+
 - type: input
   id: system-architecture
   attributes:

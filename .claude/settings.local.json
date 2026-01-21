@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cargo check:*)",
+      "Bash(xxd:*)",
+      "Bash(python3:*)",
+      "Bash(printf:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo clean:*)",
+      "Bash(env:*)",
+      "Bash(unset OPENSSL_STATIC OPENSSL_INCLUDE_DIR OPENSSL_DIR OPENSSL_LIB_DIR:*)",
+      "Bash(./target/debug/frpcrs:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo search:*)",
+      "Bash(cargo info:*)",
+      "Bash(cargo doc:*)",
+      "Bash(cargo:*)",
+      "Bash(curl:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)",
+      "Bash(find:*)",
+      "Bash(git checkout:*)"
+    ]
+  }
+}

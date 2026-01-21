@@ -18,7 +18,6 @@ import (
 	"errors"
 
 	v1 "github.com/fatedier/frp/pkg/config/v1"
-	splugin "github.com/fatedier/frp/pkg/plugin/server"
 )
 
 var (
@@ -49,12 +48,12 @@ var (
 	}
 
 	SupportedHTTPPluginOps = []string{
-		splugin.OpLogin,
-		splugin.OpNewProxy,
-		splugin.OpCloseProxy,
-		splugin.OpPing,
-		splugin.OpNewWorkConn,
-		splugin.OpNewUserConn,
+		"Login",
+		"NewProxy",
+		"CloseProxy",
+		"Ping",
+		"NewWorkConn",
+		"NewUserConn",
 	}
 )
 

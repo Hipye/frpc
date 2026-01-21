@@ -64,37 +64,9 @@ func validateProxyBaseConfigForClient(c *v1.ProxyBaseConfig) error {
 	return nil
 }
 
-func validateProxyBaseConfigForServer(c *v1.ProxyBaseConfig) error {
-	if err := ValidateAnnotations(c.Annotations); err != nil {
-		return err
-	}
-	return nil
-}
-
 func validateDomainConfigForClient(c *v1.DomainConfig) error {
 	if c.SubDomain == "" && len(c.CustomDomains) == 0 {
 		return errors.New("subdomain and custom domains should not be both empty")
-	}
-	return nil
-}
-
-func validateDomainConfigForServer(c *v1.DomainConfig, s *v1.ServerConfig) error {
-	for _, domain := range c.CustomDomains {
-		if s.SubDomainHost != "" && len(strings.Split(s.SubDomainHost, ".")) < len(strings.Split(domain, ".")) {
-			if strings.Contains(domain, s.SubDomainHost) {
-				return fmt.Errorf("custom domain [%s] should not belong to subdomain host [%s]", domain, s.SubDomainHost)
-			}
-		}
-	}
-
-	if c.SubDomain != "" {
-		if s.SubDomainHost == "" {
-			return errors.New("subdomain is not supported because this feature is not enabled in server")
-		}
-
-		if strings.Contains(c.SubDomain, ".") || strings.Contains(c.SubDomain, "*") {
-			return errors.New("'.' and '*' are not supported in subdomain")
-		}
 	}
 	return nil
 }
@@ -162,79 +134,6 @@ func validateXTCPProxyConfigForClient(c *v1.XTCPProxyConfig) error {
 }
 
 func validateSUDPProxyConfigForClient(c *v1.SUDPProxyConfig) error {
-	return nil
-}
-
-func ValidateProxyConfigurerForServer(c v1.ProxyConfigurer, s *v1.ServerConfig) error {
-	base := c.GetBaseConfig()
-	if err := validateProxyBaseConfigForServer(base); err != nil {
-		return err
-	}
-
-	switch v := c.(type) {
-	case *v1.TCPProxyConfig:
-		return validateTCPProxyConfigForServer(v, s)
-	case *v1.UDPProxyConfig:
-		return validateUDPProxyConfigForServer(v, s)
-	case *v1.TCPMuxProxyConfig:
-		return validateTCPMuxProxyConfigForServer(v, s)
-	case *v1.HTTPProxyConfig:
-		return validateHTTPProxyConfigForServer(v, s)
-	case *v1.HTTPSProxyConfig:
-		return validateHTTPSProxyConfigForServer(v, s)
-	case *v1.STCPProxyConfig:
-		return validateSTCPProxyConfigForServer(v, s)
-	case *v1.XTCPProxyConfig:
-		return validateXTCPProxyConfigForServer(v, s)
-	case *v1.SUDPProxyConfig:
-		return validateSUDPProxyConfigForServer(v, s)
-	default:
-		return errors.New("unknown proxy config type")
-	}
-}
-
-func validateTCPProxyConfigForServer(c *v1.TCPProxyConfig, s *v1.ServerConfig) error {
-	return nil
-}
-
-func validateUDPProxyConfigForServer(c *v1.UDPProxyConfig, s *v1.ServerConfig) error {
-	return nil
-}
-
-func validateTCPMuxProxyConfigForServer(c *v1.TCPMuxProxyConfig, s *v1.ServerConfig) error {
-	if c.Multiplexer == string(v1.TCPMultiplexerHTTPConnect) &&
-		s.TCPMuxHTTPConnectPort == 0 {
-		return fmt.Errorf("tcpmux with multiplexer httpconnect not supported because this feature is not enabled in server")
-	}
-
-	return validateDomainConfigForServer(&c.DomainConfig, s)
-}
-
-func validateHTTPProxyConfigForServer(c *v1.HTTPProxyConfig, s *v1.ServerConfig) error {
-	if s.VhostHTTPPort == 0 {
-		return fmt.Errorf("type [http] not supported when vhost http port is not set")
-	}
-
-	return validateDomainConfigForServer(&c.DomainConfig, s)
-}
-
-func validateHTTPSProxyConfigForServer(c *v1.HTTPSProxyConfig, s *v1.ServerConfig) error {
-	if s.VhostHTTPSPort == 0 {
-		return fmt.Errorf("type [https] not supported when vhost https port is not set")
-	}
-
-	return validateDomainConfigForServer(&c.DomainConfig, s)
-}
-
-func validateSTCPProxyConfigForServer(c *v1.STCPProxyConfig, s *v1.ServerConfig) error {
-	return nil
-}
-
-func validateXTCPProxyConfigForServer(c *v1.XTCPProxyConfig, s *v1.ServerConfig) error {
-	return nil
-}
-
-func validateSUDPProxyConfigForServer(c *v1.SUDPProxyConfig, s *v1.ServerConfig) error {
 	return nil
 }
 

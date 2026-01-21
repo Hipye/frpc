@@ -31,9 +31,6 @@ import (
 
 	"github.com/fatedier/frp/pkg/config/legacy"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
-	"github.com/fatedier/frp/pkg/config/v1/validation"
-	"github.com/fatedier/frp/pkg/msg"
-	"github.com/fatedier/frp/pkg/util/util"
 )
 
 var glbEnvs map[string]string
@@ -169,54 +166,6 @@ func LoadConfigure(b []byte, c any, strict bool) error {
 	}
 	// Non-strict mode, parse normally
 	return yaml.Unmarshal(b, c)
-}
-
-func NewProxyConfigurerFromMsg(m *msg.NewProxy, serverCfg *v1.ServerConfig) (v1.ProxyConfigurer, error) {
-	m.ProxyType = util.EmptyOr(m.ProxyType, string(v1.ProxyTypeTCP))
-
-	configurer := v1.NewProxyConfigurerByType(v1.ProxyType(m.ProxyType))
-	if configurer == nil {
-		return nil, fmt.Errorf("unknown proxy type: %s", m.ProxyType)
-	}
-
-	configurer.UnmarshalFromMsg(m)
-	configurer.Complete("")
-
-	if err := validation.ValidateProxyConfigurerForServer(configurer, serverCfg); err != nil {
-		return nil, err
-	}
-	return configurer, nil
-}
-
-func LoadServerConfig(path string, strict bool) (*v1.ServerConfig, bool, error) {
-	var (
-		svrCfg         *v1.ServerConfig
-		isLegacyFormat bool
-	)
-	// detect legacy ini format
-	if DetectLegacyINIFormatFromFile(path) {
-		content, err := legacy.GetRenderedConfFromFile(path)
-		if err != nil {
-			return nil, true, err
-		}
-		legacyCfg, err := legacy.UnmarshalServerConfFromIni(content)
-		if err != nil {
-			return nil, true, err
-		}
-		svrCfg = legacy.Convert_ServerCommonConf_To_v1(&legacyCfg)
-		isLegacyFormat = true
-	} else {
-		svrCfg = &v1.ServerConfig{}
-		if err := LoadConfigureFromFile(path, svrCfg, strict); err != nil {
-			return nil, false, err
-		}
-	}
-	if svrCfg != nil {
-		if err := svrCfg.Complete(); err != nil {
-			return nil, isLegacyFormat, err
-		}
-	}
-	return svrCfg, isLegacyFormat, nil
 }
 
 func LoadClientConfig(path string, strict bool) (
