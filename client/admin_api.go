@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
@@ -117,6 +118,14 @@ func (svr *Service) apiReload(w http.ResponseWriter, r *http.Request) {
 		log.Warnf("reload frpc proxy config error: %s", res.Msg)
 		return
 	}
+
+	if err := svr.UpdateCommonConfig(cliCfg); err != nil {
+		res.Code = 500
+		res.Msg = err.Error()
+		log.Warnf("reload frpc common config error: %s", res.Msg)
+		return
+	}
+
 	log.Infof("success reload conf")
 }
 
@@ -188,12 +197,29 @@ func (svr *Service) apiStatus(w http.ResponseWriter, _ *http.Request) {
 	ctl := svr.ctl
 	svr.ctlMu.RUnlock()
 	if ctl == nil {
-		return
-	}
+		svr.cfgMu.RLock()
+		proxyCfgs := svr.proxyCfgs
+		svr.cfgMu.RUnlock()
 
-	ps := ctl.pm.GetAllProxyStatus()
-	for _, status := range ps {
-		res[status.Type] = append(res[status.Type], NewProxyStatusResp(status, svr.common.ServerAddr))
+		for _, cfg := range proxyCfgs {
+			baseCfg := cfg.GetBaseConfig()
+			psr := ProxyStatusResp{
+				Name:   baseCfg.Name,
+				Type:   baseCfg.Type,
+				Status: "offline",
+				Err:    "server not connected",
+			}
+			if baseCfg.LocalPort != 0 {
+				psr.LocalAddr = net.JoinHostPort(baseCfg.LocalIP, strconv.Itoa(baseCfg.LocalPort))
+			}
+			psr.Plugin = baseCfg.Plugin.Type
+			res[baseCfg.Type] = append(res[baseCfg.Type], psr)
+		}
+	} else {
+		ps := ctl.pm.GetAllProxyStatus()
+		for _, status := range ps {
+			res[status.Type] = append(res[status.Type], NewProxyStatusResp(status, svr.common.ServerAddr))
+		}
 	}
 
 	for _, arrs := range res {
@@ -220,9 +246,7 @@ func (svr *Service) apiGetConfig(w http.ResponseWriter, _ *http.Request) {
 	}()
 
 	if svr.configFilePath == "" {
-		res.Code = 400
-		res.Msg = "frpc has no config file path"
-		log.Warnf("%s", res.Msg)
+		res.Msg = ""
 		return
 	}
 
@@ -263,6 +287,18 @@ func (svr *Service) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 		res.Msg = "body can't be empty"
 		log.Warnf("%s", res.Msg)
 		return
+	}
+
+	if svr.configFilePath == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			res.Code = 500
+			res.Msg = fmt.Sprintf("get working directory error: %v", err)
+			log.Warnf("%s", res.Msg)
+			return
+		}
+		svr.configFilePath = filepath.Join(wd, "frpc.toml")
+		log.Infof("config file path not set, using default: %s", svr.configFilePath)
 	}
 
 	if err := os.WriteFile(svr.configFilePath, body, 0o600); err != nil {
