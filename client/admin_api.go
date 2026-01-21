@@ -26,8 +26,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gorilla/mux"
+
 	"github.com/fatedier/frp/client/proxy"
 	"github.com/fatedier/frp/pkg/config"
+	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/config/v1/validation"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 	"github.com/fatedier/frp/pkg/util/log"
@@ -51,6 +54,15 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	subRouter.HandleFunc("/api/status", svr.apiStatus).Methods("GET")
 	subRouter.HandleFunc("/api/config", svr.apiGetConfig).Methods("GET")
 	subRouter.HandleFunc("/api/config", svr.apiPutConfig).Methods("PUT")
+
+	// profile management
+	subRouter.HandleFunc("/api/profiles", svr.apiListProfiles).Methods("GET")
+	subRouter.HandleFunc("/api/profiles", svr.apiCreateProfile).Methods("POST")
+	subRouter.HandleFunc("/api/profiles/{name}", svr.apiGetProfile).Methods("GET")
+	subRouter.HandleFunc("/api/profiles/{name}", svr.apiUpdateProfile).Methods("PUT")
+	subRouter.HandleFunc("/api/profiles/{name}", svr.apiDeleteProfile).Methods("DELETE")
+	subRouter.HandleFunc("/api/profiles/{name}/export", svr.apiExportProfile).Methods("GET")
+	subRouter.HandleFunc("/api/profiles/{name}/activate", svr.apiActivateProfile).Methods("POST")
 
 	// view
 	subRouter.Handle("/favicon.ico", http.FileServer(helper.AssetsFS)).Methods("GET")
@@ -259,4 +271,262 @@ func (svr *Service) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 		log.Warnf("%s", res.Msg)
 		return
 	}
+}
+
+// GET /api/profiles
+func (svr *Service) apiListProfiles(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	log.Infof("http request [/api/profiles]")
+	defer log.Infof("http response [/api/profiles]")
+
+	if svr.profileManager == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(GeneralResponse{Code: 503, Msg: "profile manager not available"})
+		return
+	}
+
+	profiles, err := svr.profileManager.ListProfiles()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(GeneralResponse{Code: 500, Msg: err.Error()})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(profiles)
+}
+
+// GET /api/profiles/{name}
+func (svr *Service) apiGetProfile(w http.ResponseWriter, r *http.Request) {
+	res := GeneralResponse{Code: 200}
+
+	log.Infof("http get request [/api/profiles/{name}]")
+	defer func() {
+		log.Infof("http get response [/api/profiles/{name}], code [%d]", res.Code)
+		w.WriteHeader(res.Code)
+		if len(res.Msg) > 0 {
+			_, _ = w.Write([]byte(res.Msg))
+		}
+	}()
+
+	if svr.profileManager == nil {
+		res.Code = 503
+		res.Msg = "profile manager not available"
+		return
+	}
+
+	vars := mux.Vars(r)
+	name := vars["name"]
+
+	content, err := svr.profileManager.GetProfile(name)
+	if err != nil {
+		res.Code = 404
+		res.Msg = err.Error()
+		return
+	}
+
+	res.Msg = content
+}
+
+// POST /api/profiles
+func (svr *Service) apiCreateProfile(w http.ResponseWriter, r *http.Request) {
+	res := GeneralResponse{Code: 200}
+
+	log.Infof("http post request [/api/profiles]")
+	defer func() {
+		log.Infof("http post response [/api/profiles], code [%d]", res.Code)
+		w.WriteHeader(res.Code)
+		if len(res.Msg) > 0 {
+			_, _ = w.Write([]byte(res.Msg))
+		}
+	}()
+
+	if svr.profileManager == nil {
+		res.Code = 503
+		res.Msg = "profile manager not available"
+		return
+	}
+
+	var req struct {
+		Name    string `json:"name"`
+		Content string `json:"content"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		res.Code = 400
+		res.Msg = fmt.Sprintf("invalid request body: %v", err)
+		return
+	}
+
+	if err := svr.profileManager.SaveProfile(req.Name, req.Content); err != nil {
+		res.Code = 400
+		res.Msg = err.Error()
+		return
+	}
+
+	res.Msg = "profile created successfully"
+}
+
+// PUT /api/profiles/{name}
+func (svr *Service) apiUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	res := GeneralResponse{Code: 200}
+
+	log.Infof("http put request [/api/profiles/{name}]")
+	defer func() {
+		log.Infof("http put response [/api/profiles/{name}], code [%d]", res.Code)
+		w.WriteHeader(res.Code)
+		if len(res.Msg) > 0 {
+			_, _ = w.Write([]byte(res.Msg))
+		}
+	}()
+
+	if svr.profileManager == nil {
+		res.Code = 503
+		res.Msg = "profile manager not available"
+		return
+	}
+
+	vars := mux.Vars(r)
+	name := vars["name"]
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		res.Code = 400
+		res.Msg = fmt.Sprintf("read request body error: %v", err)
+		return
+	}
+
+	if err := svr.profileManager.SaveProfile(name, string(body)); err != nil {
+		res.Code = 400
+		res.Msg = err.Error()
+		return
+	}
+
+	res.Msg = "profile updated successfully"
+}
+
+// DELETE /api/profiles/{name}
+func (svr *Service) apiDeleteProfile(w http.ResponseWriter, r *http.Request) {
+	res := GeneralResponse{Code: 200}
+
+	log.Infof("http delete request [/api/profiles/{name}]")
+	defer func() {
+		log.Infof("http delete response [/api/profiles/{name}], code [%d]", res.Code)
+		w.WriteHeader(res.Code)
+		if len(res.Msg) > 0 {
+			_, _ = w.Write([]byte(res.Msg))
+		}
+	}()
+
+	if svr.profileManager == nil {
+		res.Code = 503
+		res.Msg = "profile manager not available"
+		return
+	}
+
+	vars := mux.Vars(r)
+	name := vars["name"]
+
+	if err := svr.profileManager.DeleteProfile(name); err != nil {
+		res.Code = 400
+		res.Msg = err.Error()
+		return
+	}
+
+	res.Msg = "profile deleted successfully"
+}
+
+// GET /api/profiles/{name}/export
+func (svr *Service) apiExportProfile(w http.ResponseWriter, r *http.Request) {
+	log.Infof("http get request [/api/profiles/{name}/export]")
+
+	if svr.profileManager == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("profile manager not available"))
+		return
+	}
+
+	vars := mux.Vars(r)
+	name := vars["name"]
+
+	content, fileName, err := svr.profileManager.ExportProfile(name)
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(err.Error()))
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s", fileName))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(content)
+}
+
+// POST /api/profiles/{name}/activate
+func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
+	res := GeneralResponse{Code: 200}
+
+	log.Infof("http post request [/api/profiles/{name}/activate]")
+	defer func() {
+		log.Infof("http post response [/api/profiles/{name}/activate], code [%d]", res.Code)
+		w.WriteHeader(res.Code)
+		if len(res.Msg) > 0 {
+			_, _ = w.Write([]byte(res.Msg))
+		}
+	}()
+
+	if svr.profileManager == nil {
+		res.Code = 503
+		res.Msg = "profile manager not available"
+		return
+	}
+
+	vars := mux.Vars(r)
+	name := vars["name"]
+
+	// Get the profile content
+	content, err := svr.profileManager.GetProfile(name)
+	if err != nil {
+		res.Code = 404
+		res.Msg = err.Error()
+		return
+	}
+
+	// Parse the configuration
+	var cfg v1.ClientConfig
+	if err := config.LoadConfigure([]byte(content), &cfg, false); err != nil {
+		res.Code = 400
+		res.Msg = fmt.Sprintf("invalid configuration: %v", err)
+		return
+	}
+
+	// Validate the configuration
+	proxyCfgs := make([]v1.ProxyConfigurer, 0, len(cfg.Proxies))
+	for _, p := range cfg.Proxies {
+		proxyCfgs = append(proxyCfgs, p.ProxyConfigurer)
+	}
+	visitorCfgs := make([]v1.VisitorConfigurer, 0, len(cfg.Visitors))
+	for _, v := range cfg.Visitors {
+		visitorCfgs = append(visitorCfgs, v.VisitorConfigurer)
+	}
+
+	if _, err := validation.ValidateAllClientConfig(&cfg.ClientCommonConfig, proxyCfgs, visitorCfgs, svr.unsafeFeatures); err != nil {
+		res.Code = 400
+		res.Msg = fmt.Sprintf("configuration validation failed: %v", err)
+		return
+	}
+
+	// Update the configuration
+	if err := svr.UpdateAllConfigurer(proxyCfgs, visitorCfgs); err != nil {
+		res.Code = 500
+		res.Msg = fmt.Sprintf("failed to activate profile: %v", err)
+		return
+	}
+
+	// Mark this profile as active
+	svr.profileManager.SetActiveProfile(name)
+
+	res.Msg = "profile activated successfully"
+	log.Infof("profile '%s' activated successfully", name)
 }

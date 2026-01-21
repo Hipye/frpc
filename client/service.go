@@ -131,6 +131,9 @@ type Service struct {
 	// string if no configuration file was used.
 	configFilePath string
 
+	// profile manager for managing multiple configuration profiles
+	profileManager *ProfileManager
+
 	// service context
 	ctx context.Context
 	// call cancel to stop service
@@ -160,12 +163,20 @@ func NewService(options ServiceOptions) (*Service, error) {
 		return nil, err
 	}
 
+	// Initialize profile manager
+	profileManager, err := NewProfileManager(options.ConfigFilePath)
+	if err != nil {
+		log.Warnf("failed to initialize profile manager: %v", err)
+		// Continue without profile manager - it's not critical
+	}
+
 	s := &Service{
 		ctx:              context.Background(),
 		auth:             authRuntime,
 		webServer:        webServer,
 		common:           options.Common,
 		configFilePath:   options.ConfigFilePath,
+		profileManager:   profileManager,
 		unsafeFeatures:   options.UnsafeFeatures,
 		proxyCfgs:        options.ProxyCfgs,
 		visitorCfgs:      options.VisitorCfgs,

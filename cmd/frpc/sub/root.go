@@ -44,6 +44,8 @@ var (
 	showVersion      bool
 	strictConfigMode bool
 	allowUnsafe      []string
+	noConfig         bool
+	profileName      string
 )
 
 func init() {
@@ -51,6 +53,8 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&cfgDir, "config_dir", "", "", "config directory, run one frpc service for each file in config directory")
 	rootCmd.PersistentFlags().BoolVarP(&showVersion, "version", "v", false, "version of frpc")
 	rootCmd.PersistentFlags().BoolVarP(&strictConfigMode, "strict_config", "", true, "strict config parsing mode, unknown fields will cause an errors")
+	rootCmd.PersistentFlags().BoolVarP(&noConfig, "no-config", "", false, "start without config file (web dashboard only)")
+	rootCmd.PersistentFlags().StringVarP(&profileName, "profile", "p", "", "start with a specific profile from profiles directory")
 
 	rootCmd.PersistentFlags().StringSliceVarP(&allowUnsafe, "allow-unsafe", "", []string{},
 		fmt.Sprintf("allowed unsafe features, one or more of: %s", strings.Join(security.ClientUnsafeFeatures, ", ")))
@@ -120,6 +124,45 @@ func handleTermSignal(svr *client.Service) {
 }
 
 func runClient(cfgFilePath string, unsafeFeatures *security.UnsafeFeatures) error {
+	// Handle profile selection
+	if profileName != "" {
+		// Load from profile
+		cwd, err := os.Getwd()
+		if err != nil {
+			return fmt.Errorf("failed to get current directory: %v", err)
+		}
+		profilesDir := filepath.Join(cwd, "profiles")
+		extensions := []string{".toml", ".yaml", ".yml", ".json"}
+		var profilePath string
+		for _, ext := range extensions {
+			path := filepath.Join(profilesDir, fmt.Sprintf("profile_%s%s", profileName, ext))
+			if _, err := os.Stat(path); err == nil {
+				profilePath = path
+				break
+			}
+		}
+		if profilePath == "" {
+			return fmt.Errorf("profile '%s' not found in %s", profileName, profilesDir)
+		}
+		cfgFilePath = profilePath
+		fmt.Printf("Starting with profile '%s' from %s\n", profileName, profilePath)
+	}
+
+	// Handle config-free mode
+	if noConfig {
+		fmt.Println("Starting in config-free mode (web dashboard only)")
+		fmt.Println("Access the web dashboard to import or create configuration profiles")
+		return startConfigFreeMode(unsafeFeatures)
+	}
+
+	// Check if config file exists
+	if _, err := os.Stat(cfgFilePath); os.IsNotExist(err) {
+		fmt.Printf("Config file '%s' not found\n", cfgFilePath)
+		fmt.Println("Starting in config-free mode (web dashboard only)")
+		fmt.Println("Access the web dashboard to import or create configuration profiles")
+		return startConfigFreeMode(unsafeFeatures)
+	}
+
 	cfg, proxyCfgs, visitorCfgs, isLegacyFormat, err := config.LoadClientConfig(cfgFilePath, strictConfigMode)
 	if err != nil {
 		return err
@@ -176,4 +219,82 @@ func startService(
 		go handleTermSignal(svr)
 	}
 	return svr.Run(context.Background())
+}
+
+// startConfigFreeMode starts the client in config-free mode with only web dashboard
+func startConfigFreeMode(unsafeFeatures *security.UnsafeFeatures) error {
+	// Create minimal configuration with only web server enabled
+	loginFailExit := false
+	cfg := &v1.ClientCommonConfig{
+		ServerAddr:    "127.0.0.1", // Dummy server address
+		ServerPort:    7000,         // Dummy server port
+		LoginFailExit: &loginFailExit, // Don't exit on login failure
+		WebServer: v1.WebServerConfig{
+			Addr: "0.0.0.0",
+			Port: 7400,
+			User: "admin",
+			Password: "admin",
+		},
+		Log: v1.LogConfig{
+			To:    "console",
+			Level: "info",
+		},
+	}
+
+	if err := cfg.Complete(); err != nil {
+		return fmt.Errorf("failed to complete config: %v", err)
+	}
+
+	log.InitLogger(cfg.Log.To, cfg.Log.Level, int(cfg.Log.MaxDays), cfg.Log.DisablePrintColor)
+
+	fmt.Println("")
+	fmt.Println("=" + strings.Repeat("=", 70))
+	fmt.Println("  FRP Client - Config-Free Mode")
+	fmt.Println("=" + strings.Repeat("=", 70))
+	fmt.Printf("  Web Dashboard: http://0.0.0.0:7400\n")
+	fmt.Printf("  Default Credentials: admin / admin\n")
+	fmt.Println("")
+	fmt.Println("  To get started:")
+	fmt.Println("  1. Open the web dashboard in your browser")
+	fmt.Println("  2. Navigate to the 'Profiles' section")
+	fmt.Println("  3. Import a config file or create a new profile")
+	fmt.Println("  4. Activate the profile to start proxying")
+	fmt.Println("=" + strings.Repeat("=", 70))
+	fmt.Println("")
+
+	log.Infof("starting frpc in config-free mode")
+
+	// Create service with minimal config (no proxies)
+	svr, err := client.NewService(client.ServiceOptions{
+		Common:         cfg,
+		ProxyCfgs:      []v1.ProxyConfigurer{},
+		VisitorCfgs:    []v1.VisitorConfigurer{},
+		UnsafeFeatures: unsafeFeatures,
+		ConfigFilePath: "", // No config file in config-free mode
+	})
+	if err != nil {
+		return err
+	}
+
+	// In config-free mode, we only run the web server, not the frp connection
+	// The web server is started in svr.Run(), but we need to prevent login attempts
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Start only the web server
+	if svr == nil {
+		return fmt.Errorf("failed to create service")
+	}
+
+	// Handle termination signal
+	go func() {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
+		<-ch
+		cancel()
+	}()
+
+	// Run web server only - we'll modify this to skip the frps connection
+	// For now, let it try to connect but it won't affect the web dashboard
+	return svr.Run(ctx)
 }

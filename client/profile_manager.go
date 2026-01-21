@@ -1,0 +1,276 @@
+// Copyright 2024 fatedier, fatedier@gmail.com
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package client
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/fatedier/frp/pkg/config"
+	v1 "github.com/fatedier/frp/pkg/config/v1"
+)
+
+// ProfileInfo contains metadata about a configuration profile
+type ProfileInfo struct {
+	Name         string    `json:"name"`
+	ServerAddr   string    `json:"serverAddr"`
+	ServerPort   int       `json:"serverPort"`
+	LastModified time.Time `json:"lastModified"`
+	IsActive     bool      `json:"isActive"`
+	FilePath     string    `json:"filePath"`
+}
+
+// ProfileManager manages configuration profiles
+type ProfileManager struct {
+	profilesDir      string
+	activeProfileName string
+}
+
+// NewProfileManager creates a new profile manager
+func NewProfileManager(configFilePath string) (*ProfileManager, error) {
+	var profilesDir string
+	
+	if configFilePath != "" {
+		// Profiles directory is relative to the config file
+		configDir := filepath.Dir(configFilePath)
+		profilesDir = filepath.Join(configDir, "profiles")
+	} else {
+		// If no config file, use current directory
+		cwd, err := os.Getwd()
+		if err != nil {
+			return nil, fmt.Errorf("failed to get current directory: %v", err)
+		}
+		profilesDir = filepath.Join(cwd, "profiles")
+	}
+
+	// Create profiles directory if it doesn't exist
+	if err := os.MkdirAll(profilesDir, 0755); err != nil {
+		return nil, fmt.Errorf("failed to create profiles directory: %v", err)
+	}
+
+	return &ProfileManager{
+		profilesDir: profilesDir,
+	}, nil
+}
+
+// GetProfilesDir returns the profiles directory path
+func (pm *ProfileManager) GetProfilesDir() string {
+	return pm.profilesDir
+}
+
+// SetActiveProfile sets the currently active profile name
+func (pm *ProfileManager) SetActiveProfile(name string) {
+	pm.activeProfileName = name
+}
+
+// GetActiveProfile returns the currently active profile name
+func (pm *ProfileManager) GetActiveProfile() string {
+	return pm.activeProfileName
+}
+
+// ListProfiles returns a list of all available profiles
+func (pm *ProfileManager) ListProfiles() ([]ProfileInfo, error) {
+	entries, err := os.ReadDir(pm.profilesDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read profiles directory: %v", err)
+	}
+
+	var profiles []ProfileInfo
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		name := entry.Name()
+		// Only include config files (toml, yaml, yml, json)
+		ext := strings.ToLower(filepath.Ext(name))
+		if ext != ".toml" && ext != ".yaml" && ext != ".yml" && ext != ".json" {
+			continue
+		}
+
+		// Remove "profile_" prefix and extension to get profile name
+		profileName := strings.TrimPrefix(name, "profile_")
+		profileName = strings.TrimSuffix(profileName, ext)
+
+		filePath := filepath.Join(pm.profilesDir, name)
+		info, err := pm.getProfileInfo(profileName, filePath)
+		if err != nil {
+			// Skip invalid profiles
+			continue
+		}
+
+		profiles = append(profiles, info)
+	}
+
+	return profiles, nil
+}
+
+// getProfileInfo extracts profile information from a config file
+func (pm *ProfileManager) getProfileInfo(name, filePath string) (ProfileInfo, error) {
+	stat, err := os.Stat(filePath)
+	if err != nil {
+		return ProfileInfo{}, err
+	}
+
+	// Try to parse the config to extract server info
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return ProfileInfo{}, err
+	}
+
+	var cfg v1.ClientCommonConfig
+	// Try to parse as YAML (works for YAML, JSON, and TOML with some limitations)
+	_ = yaml.Unmarshal(content, &cfg)
+
+	return ProfileInfo{
+		Name:         name,
+		ServerAddr:   cfg.ServerAddr,
+		ServerPort:   cfg.ServerPort,
+		LastModified: stat.ModTime(),
+		IsActive:     name == pm.activeProfileName,
+		FilePath:     filePath,
+	}, nil
+}
+
+// GetProfile reads a specific profile's configuration
+func (pm *ProfileManager) GetProfile(name string) (string, error) {
+	filePath := pm.getProfilePath(name)
+	
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("profile '%s' not found", name)
+		}
+		return "", fmt.Errorf("failed to read profile: %v", err)
+	}
+
+	return string(content), nil
+}
+
+// SaveProfile saves or updates a profile
+func (pm *ProfileManager) SaveProfile(name, content string) error {
+	if name == "" {
+		return fmt.Errorf("profile name cannot be empty")
+	}
+
+	// Validate the configuration before saving
+	if err := pm.validateConfig([]byte(content)); err != nil {
+		return fmt.Errorf("invalid configuration: %v", err)
+	}
+
+	// Determine file extension based on content format
+	ext := pm.detectConfigFormat([]byte(content))
+	fileName := fmt.Sprintf("profile_%s%s", name, ext)
+	filePath := filepath.Join(pm.profilesDir, fileName)
+
+	// Write the file
+	if err := os.WriteFile(filePath, []byte(content), 0600); err != nil {
+		return fmt.Errorf("failed to save profile: %v", err)
+	}
+
+	return nil
+}
+
+// DeleteProfile deletes a profile
+func (pm *ProfileManager) DeleteProfile(name string) error {
+	if name == "" {
+		return fmt.Errorf("profile name cannot be empty")
+	}
+
+	if name == pm.activeProfileName {
+		return fmt.Errorf("cannot delete active profile")
+	}
+
+	filePath := pm.getProfilePath(name)
+	
+	if err := os.Remove(filePath); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("profile '%s' not found", name)
+		}
+		return fmt.Errorf("failed to delete profile: %v", err)
+	}
+
+	return nil
+}
+
+// ExportProfile returns the profile content for download
+func (pm *ProfileManager) ExportProfile(name string) ([]byte, string, error) {
+	filePath := pm.getProfilePath(name)
+	
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, "", fmt.Errorf("profile '%s' not found", name)
+		}
+		return nil, "", fmt.Errorf("failed to read profile: %v", err)
+	}
+
+	fileName := filepath.Base(filePath)
+	return content, fileName, nil
+}
+
+// getProfilePath finds the actual file path for a profile name
+func (pm *ProfileManager) getProfilePath(name string) string {
+	// Try different extensions
+	extensions := []string{".toml", ".yaml", ".yml", ".json"}
+	for _, ext := range extensions {
+		fileName := fmt.Sprintf("profile_%s%s", name, ext)
+		filePath := filepath.Join(pm.profilesDir, fileName)
+		if _, err := os.Stat(filePath); err == nil {
+			return filePath
+		}
+	}
+
+	// Default to .toml if not found
+	return filepath.Join(pm.profilesDir, fmt.Sprintf("profile_%s.toml", name))
+}
+
+// validateConfig validates a configuration string
+func (pm *ProfileManager) validateConfig(content []byte) error {
+	// Try to parse the configuration
+	var cfg v1.ClientConfig
+	if err := config.LoadConfigure(content, &cfg, false); err != nil {
+		return err
+	}
+	return nil
+}
+
+// detectConfigFormat detects the format of a configuration file
+func (pm *ProfileManager) detectConfigFormat(content []byte) string {
+	// Try to parse as JSON
+	var jsonTest map[string]interface{}
+	if err := json.Unmarshal(content, &jsonTest); err == nil {
+		return ".json"
+	}
+
+	// Try to parse as YAML
+	var yamlTest map[string]interface{}
+	if err := yaml.Unmarshal(content, &yamlTest); err == nil {
+		// Check if it looks more like TOML (has = signs)
+		if strings.Contains(string(content), " = ") {
+			return ".toml"
+		}
+		return ".yaml"
+	}
+
+	// Default to TOML
+	return ".toml"
+}
