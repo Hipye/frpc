@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"time"
@@ -562,92 +561,29 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target := svr
-	svr.cfgMu.RLock()
-	mainProxyCfgs := append([]v1.ProxyConfigurer(nil), svr.proxyCfgs...)
-	mainVisitorCfgs := append([]v1.VisitorConfigurer(nil), svr.visitorCfgs...)
-	mainCommon := svr.common
-	svr.cfgMu.RUnlock()
-
-	mainHasCfg := len(mainProxyCfgs) > 0 || len(mainVisitorCfgs) > 0
-	mainSameServer := mainCommon != nil && mainCommon.ServerAddr == cfg.ClientCommonConfig.ServerAddr && mainCommon.ServerPort == cfg.ClientCommonConfig.ServerPort
-
-	if mainHasCfg && !mainSameServer {
-		child, _, err := svr.ensureChildService(&cfg.ClientCommonConfig)
-		if err != nil {
-			res.Code = 500
-			res.Msg = fmt.Sprintf("failed to start child service: %v", err)
-			return
-		}
-		target = child
-	}
-
-	target.cfgMu.RLock()
-	existingProxyCfgs := append([]v1.ProxyConfigurer(nil), target.proxyCfgs...)
-	existingVisitorCfgs := append([]v1.VisitorConfigurer(nil), target.visitorCfgs...)
-	currentCommon := target.common
-	target.cfgMu.RUnlock()
-
-	if len(existingProxyCfgs) > 0 || len(existingVisitorCfgs) > 0 {
-		if currentCommon != nil {
-			if currentCommon.ServerAddr != cfg.ClientCommonConfig.ServerAddr || currentCommon.ServerPort != cfg.ClientCommonConfig.ServerPort {
-				res.Code = http.StatusConflict
-				res.Msg = "profile server config differs from active config"
-				return
-			}
-		}
-	}
-
-	existingProxyByName := make(map[string]v1.ProxyConfigurer, len(existingProxyCfgs))
-	mergedProxyCfgs := append([]v1.ProxyConfigurer(nil), existingProxyCfgs...)
-	for _, existing := range existingProxyCfgs {
-		existingProxyByName[existing.GetBaseConfig().Name] = existing
-	}
-	for _, incoming := range proxyCfgs {
-		name := incoming.GetBaseConfig().Name
-		if existing, ok := existingProxyByName[name]; ok {
-			if !reflect.DeepEqual(existing, incoming) {
-				res.Code = http.StatusConflict
-				res.Msg = fmt.Sprintf("proxy name conflict: %s", name)
-				return
-			}
-			continue
-		}
-		existingProxyByName[name] = incoming
-		mergedProxyCfgs = append(mergedProxyCfgs, incoming)
-	}
-
-	existingVisitorByName := make(map[string]v1.VisitorConfigurer, len(existingVisitorCfgs))
-	mergedVisitorCfgs := append([]v1.VisitorConfigurer(nil), existingVisitorCfgs...)
-	for _, existing := range existingVisitorCfgs {
-		existingVisitorByName[existing.GetBaseConfig().Name] = existing
-	}
-	for _, incoming := range visitorCfgs {
-		name := incoming.GetBaseConfig().Name
-		if existing, ok := existingVisitorByName[name]; ok {
-			if !reflect.DeepEqual(existing, incoming) {
-				res.Code = http.StatusConflict
-				res.Msg = fmt.Sprintf("visitor name conflict: %s", name)
-				return
-			}
-			continue
-		}
-		existingVisitorByName[name] = incoming
-		mergedVisitorCfgs = append(mergedVisitorCfgs, incoming)
-	}
-
-	if err := target.UpdateAllConfigurer(mergedProxyCfgs, mergedVisitorCfgs); err != nil {
+	// Always use child service for profiles to ensure isolation and parallel execution
+	// even if connecting to the same server address.
+	target, exists, err := svr.ensureChildService(name, &cfg.ClientCommonConfig)
+	if err != nil {
 		res.Code = 500
-		res.Msg = fmt.Sprintf("failed to activate profile: %v", err)
+		res.Msg = fmt.Sprintf("failed to start child service: %v", err)
 		return
 	}
 
-	if len(existingProxyCfgs) == 0 && len(existingVisitorCfgs) == 0 {
+	// If service exists (was already running or reused), update its common config
+	// This ensures that if the user changed the profile (e.g. User, Token), the service reconnects with new credentials.
+	if exists {
 		if err := target.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
 			res.Code = 500
 			res.Msg = fmt.Sprintf("failed to update common config: %v", err)
 			return
 		}
+	}
+
+	if err := target.UpdateAllConfigurer(proxyCfgs, visitorCfgs); err != nil {
+		res.Code = 500
+		res.Msg = fmt.Sprintf("failed to activate profile: %v", err)
+		return
 	}
 
 	// Mark this profile as active

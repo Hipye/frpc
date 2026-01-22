@@ -518,12 +518,12 @@ func (svr *Service) listServices() []*Service {
 	return services
 }
 
-func (svr *Service) ensureChildService(common *v1.ClientCommonConfig) (*Service, bool, error) {
-	key := svr.serverKey(common)
+func (svr *Service) ensureChildService(profileName string, common *v1.ClientCommonConfig) (*Service, bool, error) {
+	key := profileName
 	svr.childServicesMu.RLock()
 	if child, ok := svr.childServices[key]; ok {
 		svr.childServicesMu.RUnlock()
-		return child, false, nil
+		return child, true, nil
 	}
 	svr.childServicesMu.RUnlock()
 
@@ -545,7 +545,7 @@ func (svr *Service) ensureChildService(common *v1.ClientCommonConfig) (*Service,
 	if existing, ok := svr.childServices[key]; ok {
 		svr.childServicesMu.Unlock()
 		child.Close()
-		return existing, false, nil
+		return existing, true, nil
 	}
 	if svr.childServices == nil {
 		svr.childServices = make(map[string]*Service)
@@ -558,7 +558,7 @@ func (svr *Service) ensureChildService(common *v1.ClientCommonConfig) (*Service,
 			log.Warnf("child service for %s exited: %v", key, err)
 		}
 	}()
-	return child, true, nil
+	return child, false, nil
 }
 
 type StatusExporter interface {

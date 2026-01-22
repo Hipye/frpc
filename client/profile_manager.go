@@ -152,14 +152,14 @@ func (pm *ProfileManager) getProfileInfo(name, filePath string) (ProfileInfo, er
 		return ProfileInfo{}, err
 	}
 
-	var cfg v1.ClientCommonConfig
-	// Try to parse as YAML (works for YAML, JSON, and TOML with some limitations)
-	_ = yaml.Unmarshal(content, &cfg)
+	var cfg v1.ClientConfig
+	// Try to parse using frp's config loader (supports TOML, YAML, JSON)
+	_ = config.LoadConfigure(content, &cfg, false)
 
 	return ProfileInfo{
 		Name:         name,
-		ServerAddr:   cfg.ServerAddr,
-		ServerPort:   cfg.ServerPort,
+		ServerAddr:   cfg.ClientCommonConfig.ServerAddr,
+		ServerPort:   cfg.ClientCommonConfig.ServerPort,
 		LastModified: stat.ModTime(),
 		IsActive:     pm.IsActiveProfile(name),
 		FilePath:     filePath,
