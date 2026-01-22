@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -60,6 +61,8 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	// profile management
 	subRouter.HandleFunc("/api/profiles", svr.apiListProfiles).Methods("GET")
 	subRouter.HandleFunc("/api/profiles", svr.apiCreateProfile).Methods("POST")
+	subRouter.HandleFunc("/api/profiles/batch", svr.apiBatchUploadProfiles).Methods("POST")
+	subRouter.HandleFunc("/api/profiles/active", svr.apiListActiveProfiles).Methods("GET")
 	subRouter.HandleFunc("/api/profiles/{name}", svr.apiGetProfile).Methods("GET")
 	subRouter.HandleFunc("/api/profiles/{name}", svr.apiUpdateProfile).Methods("PUT")
 	subRouter.HandleFunc("/api/profiles/{name}", svr.apiDeleteProfile).Methods("DELETE")
@@ -332,6 +335,11 @@ func (svr *Service) apiListProfiles(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 
+	// Enhance profiles with runtime status
+	for i := range profiles {
+		svr.enhanceProfileStatus(&profiles[i])
+	}
+
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(profiles)
 }
@@ -591,4 +599,208 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 
 	res.Msg = "profile activated successfully"
 	log.Infof("profile '%s' activated successfully", name)
+}
+
+// POST /api/profiles/batch
+func (svr *Service) apiBatchUploadProfiles(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	log.Infof("http post request [/api/profiles/batch]")
+	defer log.Infof("http post response [/api/profiles/batch]")
+
+	if svr.profileManager == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(GeneralResponse{Code: 503, Msg: "profile manager not available"})
+		return
+	}
+
+	// Parse multipart form (max 32MB)
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(GeneralResponse{Code: 400, Msg: fmt.Sprintf("failed to parse multipart form: %v", err)})
+		return
+	}
+
+	var results []UploadResult
+
+	// Process each uploaded file
+	for _, fileHeaders := range r.MultipartForm.File {
+		for _, fileHeader := range fileHeaders {
+			result := UploadResult{
+				Filename: fileHeader.Filename,
+				Success:  false,
+			}
+
+			// Open the file
+			file, err := fileHeader.Open()
+			if err != nil {
+				result.Message = fmt.Sprintf("failed to open file: %v", err)
+				results = append(results, result)
+				continue
+			}
+
+			// Read file content
+			content, err := io.ReadAll(file)
+			file.Close()
+			if err != nil {
+				result.Message = fmt.Sprintf("failed to read file: %v", err)
+				results = append(results, result)
+				continue
+			}
+
+			// Extract profile name from filename (remove extension)
+			profileName := fileHeader.Filename
+			if ext := filepath.Ext(profileName); ext != "" {
+				profileName = profileName[:len(profileName)-len(ext)]
+			}
+			// Remove "profile_" prefix if present
+			profileName = strings.TrimPrefix(profileName, "profile_")
+
+			// Create the profile
+			if err := svr.profileManager.CreateProfile(profileName, string(content)); err != nil {
+				if errors.Is(err, ErrProfileExists) {
+					result.Message = fmt.Sprintf("profile already exists, skipped")
+				} else {
+					result.Message = fmt.Sprintf("failed to create profile: %v", err)
+				}
+				results = append(results, result)
+				continue
+			}
+
+			result.Success = true
+			result.Message = "profile created successfully"
+			results = append(results, result)
+			log.Infof("batch upload: profile '%s' created from file '%s'", profileName, fileHeader.Filename)
+		}
+	}
+
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"results": results,
+		"total":   len(results),
+		"success": countSuccessful(results),
+	})
+}
+
+// GET /api/profiles/active
+func (svr *Service) apiListActiveProfiles(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	log.Infof("http request [/api/profiles/active]")
+	defer log.Infof("http response [/api/profiles/active]")
+
+	if svr.profileManager == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(GeneralResponse{Code: 503, Msg: "profile manager not available"})
+		return
+	}
+
+	type ActiveProfileInfo struct {
+		Name           string `json:"name"`
+		ServerAddr     string `json:"serverAddr"`
+		ServerPort     int    `json:"serverPort"`
+		Connected      bool   `json:"connected"`
+		ProxyCount     int    `json:"proxyCount"`
+		ActiveProxies  int    `json:"activeProxies"`
+		ConnectionTime string `json:"connectionTime,omitempty"`
+	}
+
+	var activeProfiles []ActiveProfileInfo
+
+	// Get all child services
+	svr.childServicesMu.RLock()
+	for profileName, childService := range svr.childServices {
+		info := ActiveProfileInfo{
+			Name: profileName,
+		}
+
+		// Get common config
+		childService.cfgMu.RLock()
+		info.ServerAddr = childService.common.ServerAddr
+		info.ServerPort = childService.common.ServerPort
+		proxyCount := len(childService.proxyCfgs)
+		childService.cfgMu.RUnlock()
+
+		info.ProxyCount = proxyCount
+
+		// Get connection status
+		childService.ctlMu.RLock()
+		ctl := childService.ctl
+		childService.ctlMu.RUnlock()
+
+		if ctl != nil {
+			info.Connected = true
+			// Count active proxies
+			ps := ctl.pm.GetAllProxyStatus()
+			for _, status := range ps {
+				if status.Phase == "running" {
+					info.ActiveProxies++
+				}
+			}
+		} else {
+			info.Connected = false
+		}
+
+		activeProfiles = append(activeProfiles, info)
+	}
+	svr.childServicesMu.RUnlock()
+
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(activeProfiles)
+}
+
+// enhanceProfileStatus adds runtime status information to a profile
+func (svr *Service) enhanceProfileStatus(profile *ProfileInfo) {
+	if profile == nil {
+		return
+	}
+
+	// Check if this profile has an active child service
+	svr.childServicesMu.RLock()
+	childService, exists := svr.childServices[profile.Name]
+	svr.childServicesMu.RUnlock()
+
+	if !exists {
+		return
+	}
+
+	// Get connection status
+	childService.ctlMu.RLock()
+	ctl := childService.ctl
+	childService.ctlMu.RUnlock()
+
+	// Get proxy count
+	childService.cfgMu.RLock()
+	profile.ProxyCount = len(childService.proxyCfgs)
+	childService.cfgMu.RUnlock()
+
+	if ctl != nil {
+		profile.Connected = true
+		// Count active proxies
+		ps := ctl.pm.GetAllProxyStatus()
+		for _, status := range ps {
+			if status.Phase == "running" {
+				profile.ActiveProxies++
+			}
+		}
+	} else {
+		profile.Connected = false
+	}
+}
+
+type UploadResult struct {
+	Filename string `json:"filename"`
+	Success  bool   `json:"success"`
+	Message  string `json:"message"`
+}
+
+// countSuccessful counts the number of successful results
+func countSuccessful(results []UploadResult) int {
+	count := 0
+	for _, r := range results {
+		if r.Success {
+			count++
+		}
+	}
+	return count
 }

@@ -89,6 +89,13 @@ var rootCmd = &cobra.Command{
 }
 
 func runMultipleClients(cfgDir string, unsafeFeatures *security.UnsafeFeatures) error {
+	// Create a parent context that will be cancelled on signal
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Set up signal handler for all services
+	go handleTermSignalForMultiple(cancel)
+
 	var wg sync.WaitGroup
 	err := filepath.WalkDir(cfgDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -96,13 +103,13 @@ func runMultipleClients(cfgDir string, unsafeFeatures *security.UnsafeFeatures) 
 		}
 		wg.Add(1)
 		time.Sleep(time.Millisecond)
-		go func() {
+		go func(configPath string) {
 			defer wg.Done()
-			err := runClient(path, unsafeFeatures)
+			err := runClientWithContext(ctx, configPath, unsafeFeatures)
 			if err != nil {
-				fmt.Printf("frpc service error for config file [%s]\n", path)
+				fmt.Printf("frpc service error for config file [%s]: %v\n", configPath, err)
 			}
-		}()
+		}(path)
 		return nil
 	})
 	wg.Wait()
@@ -123,7 +130,20 @@ func handleTermSignal(svr *client.Service) {
 	svr.GracefulClose(500 * time.Millisecond)
 }
 
+// handleTermSignalForMultiple handles termination signals for multiple service instances
+func handleTermSignalForMultiple(cancel context.CancelFunc) {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
+	<-ch
+	fmt.Println("\nReceived termination signal, shutting down all services...")
+	cancel()
+}
+
 func runClient(cfgFilePath string, unsafeFeatures *security.UnsafeFeatures) error {
+	return runClientWithContext(context.Background(), cfgFilePath, unsafeFeatures)
+}
+
+func runClientWithContext(ctx context.Context, cfgFilePath string, unsafeFeatures *security.UnsafeFeatures) error {
 	// Handle profile selection
 	if profileName != "" {
 		// Load from profile
@@ -186,10 +206,21 @@ func runClient(cfgFilePath string, unsafeFeatures *security.UnsafeFeatures) erro
 		return err
 	}
 
-	return startService(cfg, proxyCfgs, visitorCfgs, unsafeFeatures, cfgFilePath)
+	return startServiceWithContext(ctx, cfg, proxyCfgs, visitorCfgs, unsafeFeatures, cfgFilePath)
 }
 
 func startService(
+	cfg *v1.ClientCommonConfig,
+	proxyCfgs []v1.ProxyConfigurer,
+	visitorCfgs []v1.VisitorConfigurer,
+	unsafeFeatures *security.UnsafeFeatures,
+	cfgFile string,
+) error {
+	return startServiceWithContext(context.Background(), cfg, proxyCfgs, visitorCfgs, unsafeFeatures, cfgFile)
+}
+
+func startServiceWithContext(
+	ctx context.Context,
 	cfg *v1.ClientCommonConfig,
 	proxyCfgs []v1.ProxyConfigurer,
 	visitorCfgs []v1.VisitorConfigurer,
@@ -214,11 +245,12 @@ func startService(
 	}
 
 	shouldGracefulClose := cfg.Transport.Protocol == "kcp" || cfg.Transport.Protocol == "quic"
-	// Capture the exit signal if we use kcp or quic.
-	if shouldGracefulClose {
+	// Capture the exit signal if we use kcp or quic and not running in multi-client mode
+	// In multi-client mode, signal handling is done by the parent
+	if shouldGracefulClose && ctx == context.Background() {
 		go handleTermSignal(svr)
 	}
-	return svr.Run(context.Background())
+	return svr.Run(ctx)
 }
 
 // startConfigFreeMode starts the client in config-free mode with only web dashboard

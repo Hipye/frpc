@@ -35,8 +35,11 @@ type ProfileInfo struct {
 	ServerAddr   string    `json:"serverAddr"`
 	ServerPort   int       `json:"serverPort"`
 	LastModified time.Time `json:"lastModified"`
-	IsActive     bool      `json:"isActive"`
-	FilePath     string    `json:"filePath"`
+	IsActive      bool      `json:"isActive"`
+	Connected     bool      `json:"connected,omitempty"`
+	ProxyCount    int       `json:"proxyCount,omitempty"`
+	ActiveProxies int       `json:"activeProxies,omitempty"`
+	FilePath      string    `json:"filePath"`
 }
 
 // ProfileManager manages configuration profiles
