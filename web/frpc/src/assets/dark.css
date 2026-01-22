@@ -1,5 +1,6 @@
 html.dark {
-  --el-bg-color: #343432;
-  --el-fill-color-blank: #343432;
-  background-color: #343432;
+  --el-bg-color: #1f242a;
+  --el-bg-color-page: #16191d;
+  --el-fill-color-blank: #1f242a;
+  background-color: #16191d;
 }

@@ -1,25 +1,35 @@
 <template>
-  <div>
-    <el-row id="head">
-      <el-button type="primary" @click="fetchData">Refresh</el-button>
-      <el-button type="primary" @click="uploadConfig">Upload</el-button>
-      <el-button type="success" @click="triggerFileInput"
-        >Import File</el-button
-      >
-      <input
-        type="file"
-        ref="fileInput"
-        style="display: none"
-        accept=".toml,.ini,.json,.yaml,.yml"
-        @change="handleFileChange"
-      />
-    </el-row>
-    <el-input
-      type="textarea"
-      autosize
-      v-model="textarea"
-      placeholder="frpc configure file, can not be empty..."
-    ></el-input>
+  <div class="page-container">
+    <div class="page-header">
+      <div class="page-title">
+        <h2>客户端配置</h2>
+        <span class="subtitle">编辑并同步 frpc 配置文件</span>
+      </div>
+      <div class="page-actions">
+        <el-button type="primary" @click="fetchData">刷新</el-button>
+        <el-button type="primary" @click="uploadConfig">上传并重载</el-button>
+        <el-button type="success" @click="triggerFileInput">导入文件</el-button>
+        <input
+          type="file"
+          ref="fileInput"
+          style="display: none"
+          accept=".toml,.ini,.json,.yaml,.yml"
+          @change="handleFileChange"
+        />
+      </div>
+    </div>
+    <el-card class="editor-card" shadow="never">
+      <div class="editor-meta">
+        <span>支持 .toml .ini .json .yaml .yml</span>
+      </div>
+      <el-input
+        v-model="textarea"
+        type="textarea"
+        :autosize="{ minRows: 16, maxRows: 32 }"
+        placeholder="frpc 配置内容不能为空..."
+        class="config-editor"
+      ></el-input>
+    </el-card>
   </div>
 </template>
 
@@ -130,7 +140,64 @@ fetchData()
 </script>
 
 <style>
-#head {
-  margin-bottom: 30px;
+.page-container {
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.page-title h2 {
+  margin: 0;
+  font-size: 22px;
+  color: var(--el-text-color-primary);
+}
+
+.subtitle {
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+  margin-top: 4px;
+  display: block;
+}
+
+.page-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editor-card {
+  border-radius: 12px;
+}
+
+.editor-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.config-editor :deep(.el-textarea__inner) {
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  line-height: 1.6;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+}
+
+@media (max-width: 768px) {
+  .page-container {
+    padding: 16px;
+  }
 }
 </style>

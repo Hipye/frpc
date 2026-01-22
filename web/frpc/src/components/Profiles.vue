@@ -77,11 +77,16 @@
                 <el-icon><Monitor /></el-icon> 代理状态
               </span>
               <span class="value">
-                <el-tag size="small" :type="profile.connected ? 'success' : 'danger'" effect="plain">
+                <el-tag
+                  size="small"
+                  :type="profile.connected ? 'success' : 'danger'"
+                  effect="plain"
+                >
                   {{ profile.connected ? '已连接' : '断开' }}
                 </el-tag>
                 <span style="margin-left: 8px">
-                  {{ profile.activeProxies || 0 }} / {{ profile.proxyCount || 0 }}
+                  {{ profile.activeProxies || 0 }} /
+                  {{ profile.proxyCount || 0 }}
                 </span>
               </span>
             </div>
@@ -200,6 +205,9 @@ interface Profile {
   serverPort: number
   lastModified: string
   isActive: boolean
+  connected?: boolean
+  activeProxies?: number
+  proxyCount?: number
   content?: string
 }
 
@@ -392,27 +400,30 @@ onMounted(() => {
 <style scoped>
 .profiles-container {
   padding: 24px;
-  max-width: 1400px;
-  margin: 0 auto;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px;
 }
 
 .header-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
   margin-bottom: 32px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .title-section h2 {
   margin: 0;
   font-size: 24px;
-  color: #303133;
+  color: var(--el-text-color-primary);
 }
 
 .subtitle {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 14px;
   margin-top: 4px;
   display: block;
@@ -421,7 +432,9 @@ onMounted(() => {
 .profile-card {
   margin-bottom: 24px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px;
+  background: var(--el-bg-color);
 }
 
 .profile-card:hover {
@@ -430,13 +443,13 @@ onMounted(() => {
 }
 
 .active-profile {
-  border: 1px solid #67c23a;
-  background-color: #f0f9eb;
+  border: 1px solid var(--el-color-success);
+  background-color: var(--el-color-success-light-9);
 }
 
 .active-profile :deep(.el-card__header) {
-  background-color: #e1f3d8;
-  border-bottom-color: #67c23a;
+  background-color: var(--el-color-success-light-8);
+  border-bottom-color: var(--el-color-success);
 }
 
 .card-header {
@@ -453,7 +466,7 @@ onMounted(() => {
 }
 
 .profile-icon {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .active-profile .profile-icon {
@@ -463,7 +476,7 @@ onMounted(() => {
 .profile-name {
   font-weight: 600;
   font-size: 16px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -479,7 +492,7 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 12px;
   font-size: 14px;
-  color: #606266;
+  color: var(--el-text-color-regular);
 }
 
 .info-row:last-child {
@@ -490,7 +503,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .value {
@@ -499,15 +512,15 @@ onMounted(() => {
 }
 
 .server-addr {
-  color: #409eff;
-  background: #ecf5ff;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .active-profile .server-addr {
-  color: #67c23a;
-  background: rgba(255, 255, 255, 0.6);
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-8);
 }
 
 .card-actions {
@@ -516,11 +529,11 @@ onMounted(() => {
   gap: 12px;
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed var(--el-border-color-lighter);
 }
 
 .active-profile .card-actions {
-  border-top-color: #c2e7b0;
+  border-top-color: var(--el-color-success-light-7);
 }
 
 .editor-actions {
@@ -531,8 +544,14 @@ onMounted(() => {
 
 .code-editor :deep(.el-textarea__inner) {
   font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  background-color: #f8f9fa;
-  color: #303133;
+  background-color: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
   line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .profiles-container {
+    padding: 16px;
+  }
 }
 </style>

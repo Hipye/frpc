@@ -1,7 +1,7 @@
 <template>
-  <div id="app">
-    <header class="grid-content header-color">
-      <div class="header-content">
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <div class="app-header-content">
         <div class="brand">
           <a href="#">frp client</a>
         </div>
@@ -20,9 +20,9 @@
         </div>
       </div>
     </header>
-    <section>
-      <el-row>
-        <el-col id="side-nav" :xs="24" :md="4">
+    <section class="app-main">
+      <el-row class="app-layout">
+        <el-col :xs="24" :md="5" :lg="4" class="app-sidebar">
           <el-menu
             default-active="1"
             mode="vertical"
@@ -37,8 +37,8 @@
           </el-menu>
         </el-col>
 
-        <el-col :xs="24" :md="20">
-          <div id="content">
+        <el-col :xs="24" :md="19" :lg="20" class="app-content">
+          <div class="content-inner">
             <router-view></router-view>
           </div>
         </el-col>
@@ -71,29 +71,39 @@ body {
     BlinkMacSystemFont,
     Helvetica Neue,
     sans-serif;
+  background: var(--el-bg-color-page);
+  color: var(--el-text-color-primary);
 }
 
-header {
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
   width: 100%;
-  height: 60px;
+  height: 64px;
+  background: linear-gradient(135deg, #5aa7ff 0%, #4f8eea 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-.header-color {
-  background: #58b7ff;
+html.dark .app-header {
+  background: linear-gradient(135deg, #24364a 0%, #1f2b3a 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-html.dark .header-color {
-  background: #395c74;
-}
-
-.header-content {
+.app-header-content {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  padding: 0 24px;
 }
 
-#content {
-  margin-top: 20px;
-  padding-right: 40px;
+.app-main {
+  flex: 1;
+  padding: 20px 24px 32px;
 }
 
 .brand {
@@ -104,18 +114,75 @@ html.dark .header-color {
 .brand a {
   color: #fff;
   background-color: transparent;
-  margin-left: 20px;
-  line-height: 25px;
-  font-size: 25px;
-  padding: 15px 15px;
-  height: 30px;
+  line-height: 24px;
+  font-size: 22px;
+  font-weight: 600;
+  padding: 8px 0;
   text-decoration: none;
+  letter-spacing: 0.3px;
 }
 
 .dark-switch {
   display: flex;
   justify-content: flex-end;
   flex-grow: 1;
-  padding-right: 40px;
+  padding-left: 24px;
+}
+
+.app-layout {
+  max-width: 1440px;
+  margin: 0 auto;
+  width: 100%;
+  align-items: flex-start;
+}
+
+.app-sidebar {
+  padding: 12px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px;
+}
+
+.app-sidebar .el-menu {
+  border-right: none;
+  background: transparent;
+}
+
+.app-sidebar .el-menu-item {
+  border-radius: 10px;
+  margin: 4px 8px;
+  height: 44px;
+  line-height: 44px;
+}
+
+.app-sidebar .el-menu-item.is-active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.app-content {
+  padding-left: 20px;
+}
+
+.content-inner {
+  width: 100%;
+}
+
+@media (max-width: 992px) {
+  .app-main {
+    padding: 16px;
+  }
+
+  .app-sidebar {
+    margin-bottom: 16px;
+  }
+
+  .app-content {
+    padding-left: 0;
+  }
+
+  .app-sidebar .el-menu-item {
+    margin: 4px 4px;
+  }
 }
 </style>
