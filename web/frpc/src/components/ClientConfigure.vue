@@ -1,14 +1,20 @@
 <template>
-  <div class="page-container">
+  <div class="configure-container">
     <div class="page-header">
       <div class="page-title">
-        <h2>客户端配置</h2>
-        <span class="subtitle">编辑并同步 frpc 配置文件</span>
+        <h2>Client Configuration</h2>
+        <span class="subtitle">Edit and sync your frpc configuration</span>
       </div>
       <div class="page-actions">
-        <el-button type="primary" @click="fetchData">刷新</el-button>
-        <el-button type="primary" @click="uploadConfig">上传并重载</el-button>
-        <el-button type="success" @click="triggerFileInput">导入文件</el-button>
+        <el-button @click="fetchData" plain>
+          <el-icon class="el-icon--left"><Refresh /></el-icon> Refresh
+        </el-button>
+        <el-button type="success" @click="triggerFileInput" plain>
+          <el-icon class="el-icon--left"><Upload /></el-icon> Import
+        </el-button>
+        <el-button type="primary" @click="uploadConfig">
+          <el-icon class="el-icon--left"><Check /></el-icon> Save & Reload
+        </el-button>
         <input
           type="file"
           ref="fileInput"
@@ -18,24 +24,33 @@
         />
       </div>
     </div>
-    <el-card class="editor-card" shadow="never">
-      <div class="editor-meta">
-        <span>支持 .toml .ini .json .yaml .yml</span>
+
+    <div class="editor-wrapper">
+      <div class="editor-header">
+        <div class="file-info">
+          <el-icon><Document /></el-icon>
+          <span>frpc.toml</span>
+        </div>
+        <div class="editor-meta">
+          Supported: TOML, INI, JSON, YAML
+        </div>
       </div>
       <el-input
         v-model="textarea"
         type="textarea"
-        :autosize="{ minRows: 16, maxRows: 32 }"
-        placeholder="frpc 配置内容不能为空..."
+        :autosize="{ minRows: 20, maxRows: 40 }"
+        placeholder="Configuration content cannot be empty..."
         class="config-editor"
+        spellcheck="false"
       ></el-input>
-    </el-card>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Refresh, Upload, Check, Document } from '@element-plus/icons-vue'
 
 let textarea = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -65,37 +80,28 @@ const handleFileChange = (event: Event) => {
 
 const fetchData = () => {
   fetch('/api/config', { credentials: 'include' })
-    .then((res) => {
-      return res.text()
-    })
+    .then((res) => res.text())
     .then((text) => {
       textarea.value = text
     })
     .catch(() => {
-      ElMessage({
-        showClose: true,
-        message: 'Get configure content from frpc failed!',
-        type: 'warning',
-      })
+      ElMessage.warning('Failed to fetch configuration')
     })
 }
 
 const uploadConfig = () => {
   ElMessageBox.confirm(
-    'This operation will upload your frpc configure file content and hot reload it, do you want to continue?',
-    'Notice',
+    'This will upload your configuration and reload frpc. Continue?',
+    'Confirm Reload',
     {
-      confirmButtonText: 'Yes',
-      cancelButtonText: 'No',
+      confirmButtonText: 'Yes, Reload',
+      cancelButtonText: 'Cancel',
       type: 'warning',
     },
   )
     .then(() => {
-      if (textarea.value == '') {
-        ElMessage({
-          message: 'Configure content can not be empty!',
-          type: 'warning',
-        })
+      if (!textarea.value) {
+        ElMessage.warning('Configuration cannot be empty')
         return
       }
 
@@ -105,60 +111,41 @@ const uploadConfig = () => {
         body: textarea.value,
       })
         .then(() => {
-          fetch('/api/reload', { credentials: 'include' })
-            .then(() => {
-              ElMessage({
-                type: 'success',
-                message: 'Success',
-              })
-            })
-            .catch((err) => {
-              ElMessage({
-                showClose: true,
-                message: 'Reload frpc configure file error, ' + err,
-                type: 'warning',
-              })
-            })
+          return fetch('/api/reload', { credentials: 'include' })
         })
-        .catch(() => {
-          ElMessage({
-            showClose: true,
-            message: 'Put config to frpc and hot reload failed!',
-            type: 'warning',
-          })
+        .then(() => {
+          ElMessage.success('Configuration updated and reloaded successfully')
+        })
+        .catch((err) => {
+          ElMessage.error('Failed to reload: ' + err)
         })
     })
     .catch(() => {
-      ElMessage({
-        message: 'Canceled',
-        type: 'info',
-      })
+      // Cancelled
     })
 }
 
 fetchData()
 </script>
 
-<style>
-.page-container {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 14px;
-  padding: 24px;
+<style scoped>
+.configure-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
   flex-wrap: wrap;
+  gap: 16px;
 }
 
 .page-title h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
   color: var(--el-text-color-primary);
 }
 
@@ -172,32 +159,51 @@ fetchData()
 .page-actions {
   display: flex;
   gap: 12px;
-  flex-wrap: wrap;
 }
 
-.editor-card {
+.editor-wrapper {
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
 }
 
-.editor-meta {
+.editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 12px 20px;
+  background: var(--el-fill-color-light);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.editor-meta {
+  font-size: 12px;
   color: var(--el-text-color-secondary);
-  font-size: 13px;
-  margin-bottom: 12px;
 }
 
 .config-editor :deep(.el-textarea__inner) {
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Monaco', monospace;
+  font-size: 14px;
   line-height: 1.6;
-  background: var(--el-fill-color-light);
+  background: var(--el-bg-color);
   color: var(--el-text-color-primary);
+  border: none;
+  padding: 20px;
+  border-radius: 0;
 }
 
-@media (max-width: 768px) {
-  .page-container {
-    padding: 16px;
-  }
+.config-editor :deep(.el-textarea__inner:focus) {
+  box-shadow: none;
 }
 </style>

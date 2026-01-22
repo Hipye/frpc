@@ -2,179 +2,149 @@
   <div class="profiles-container">
     <div class="header-actions">
       <div class="title-section">
-        <h2>配置管理</h2>
-        <span class="subtitle">管理您的 frpc 配置文件</span>
+        <h2>Profiles</h2>
+        <span class="subtitle">Manage your frpc configurations</span>
       </div>
-      <el-button type="primary" @click="showCreateDialog" size="large">
-        <el-icon class="el-icon--left"><Plus /></el-icon> 新建配置
+      <el-button type="primary" @click="showCreateDialog" size="large" class="create-btn">
+        <el-icon class="el-icon--left"><Plus /></el-icon> New Profile
       </el-button>
     </div>
 
     <el-empty
       v-if="profiles.length === 0"
-      description="暂无配置文件，请点击右上角创建"
-    ></el-empty>
+      description="No profiles found. Create one to get started."
+    >
+      <el-button type="primary" @click="showCreateDialog">Create Profile</el-button>
+    </el-empty>
 
-    <el-row :gutter="24" v-else>
-      <el-col
-        :xs="24"
-        :sm="12"
-        :md="12"
-        :lg="8"
-        :xl="6"
+    <div class="profiles-grid" v-else>
+      <div
         v-for="profile in profiles"
         :key="profile.name"
+        class="profile-card"
+        :class="{ 'active-profile': profile.isActive }"
       >
-        <el-card
-          class="profile-card"
-          :class="{ 'active-profile': profile.isActive }"
-          shadow="hover"
-        >
-          <template #header>
-            <div class="card-header">
-              <div class="header-left">
-                <el-icon class="profile-icon"><Document /></el-icon>
-                <span class="profile-name" :title="profile.name">{{
-                  profile.name
-                }}</span>
-              </div>
-              <el-tag
-                v-if="profile.isActive"
-                type="success"
-                effect="dark"
-                round
-                size="small"
-              >
-                运行中
-              </el-tag>
-              <el-tag v-else type="info" size="small" round effect="plain"
-                >未运行</el-tag
-              >
+        <div class="card-header">
+          <div class="header-left">
+            <div class="icon-wrapper">
+              <el-icon><Document /></el-icon>
             </div>
-          </template>
+            <span class="profile-name" :title="profile.name">{{ profile.name }}</span>
+          </div>
+          <div class="status-badge" :class="{ 'is-active': profile.isActive }">
+            {{ profile.isActive ? 'Running' : 'Stopped' }}
+          </div>
+        </div>
 
-          <div class="profile-content">
-            <div class="info-row">
-              <span class="label">
-                <el-icon><Connection /></el-icon> 服务器地址
-              </span>
-              <span class="value server-addr">
-                {{ profile.serverAddr || '未设置' }}:{{
-                  profile.serverPort || 7000
-                }}
-              </span>
-            </div>
-
-            <div class="info-row">
-              <span class="label">
-                <el-icon><Clock /></el-icon> 修改时间
-              </span>
-              <span class="value">{{ formatDate(profile.lastModified) }}</span>
-            </div>
-
-            <div class="info-row" v-if="profile.isActive">
-              <span class="label">
-                <el-icon><Monitor /></el-icon> 代理状态
-              </span>
-              <span class="value">
-                <el-tag
-                  size="small"
-                  :type="profile.connected ? 'success' : 'danger'"
-                  effect="plain"
-                >
-                  {{ profile.connected ? '已连接' : '断开' }}
-                </el-tag>
-                <span style="margin-left: 8px">
-                  {{ profile.activeProxies || 0 }} /
-                  {{ profile.proxyCount || 0 }}
-                </span>
-              </span>
-            </div>
+        <div class="profile-content">
+          <div class="info-row">
+            <span class="label">Server</span>
+            <span class="value server-addr">
+              {{ profile.serverAddr || 'Not set' }}:{{ profile.serverPort || 7000 }}
+            </span>
           </div>
 
-          <div class="card-actions">
-            <el-tooltip content="启动此配置" placement="top">
-              <el-button
-                type="success"
-                circle
-                :disabled="profile.isActive"
-                @click="activateProfile(profile.name)"
-                plain
-              >
-                <el-icon><VideoPlay /></el-icon>
-              </el-button>
-            </el-tooltip>
-
-            <el-tooltip content="编辑配置" placement="top">
-              <el-button
-                type="primary"
-                circle
-                @click="editProfile(profile)"
-                plain
-              >
-                <el-icon><Edit /></el-icon>
-              </el-button>
-            </el-tooltip>
-
-            <el-tooltip content="删除配置" placement="top">
-              <el-button
-                type="danger"
-                circle
-                :disabled="profile.isActive"
-                @click="deleteProfile(profile.name)"
-                plain
-              >
-                <el-icon><Delete /></el-icon>
-              </el-button>
-            </el-tooltip>
+          <div class="info-row">
+            <span class="label">Modified</span>
+            <span class="value">{{ formatDate(profile.lastModified) }}</span>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+
+          <div class="info-row" v-if="profile.isActive">
+            <span class="label">Status</span>
+            <div class="status-value">
+              <span class="connection-dot" :class="{ 'connected': profile.connected }"></span>
+              {{ profile.connected ? 'Connected' : 'Disconnected' }}
+              <span class="proxy-count">({{ profile.activeProxies || 0 }}/{{ profile.proxyCount || 0 }})</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-actions">
+          <el-tooltip content="Start Profile" placement="top">
+            <el-button
+              type="success"
+              circle
+              :disabled="profile.isActive"
+              @click="activateProfile(profile.name)"
+              plain
+            >
+              <el-icon><VideoPlay /></el-icon>
+            </el-button>
+          </el-tooltip>
+
+          <el-tooltip content="Edit Profile" placement="top">
+            <el-button
+              type="primary"
+              circle
+              @click="editProfile(profile)"
+              plain
+            >
+              <el-icon><Edit /></el-icon>
+            </el-button>
+          </el-tooltip>
+
+          <el-tooltip content="Delete Profile" placement="top">
+            <el-button
+              type="danger"
+              circle
+              :disabled="profile.isActive"
+              @click="deleteProfile(profile.name)"
+              plain
+            >
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </el-tooltip>
+        </div>
+      </div>
+    </div>
 
     <!-- Create/Edit Dialog -->
     <el-dialog
       v-model="dialogVisible"
-      :title="dialogMode === 'create' ? '新建配置' : '编辑配置'"
+      :title="dialogMode === 'create' ? 'New Profile' : 'Edit Profile'"
       width="60%"
       destroy-on-close
+      class="profile-dialog"
     >
       <el-form :model="currentProfile" label-position="top">
-        <el-form-item label="配置名称" v-if="dialogMode === 'create'">
+        <el-form-item label="Profile Name" v-if="dialogMode === 'create'">
           <el-input
             v-model="currentProfile.name"
-            placeholder="例如: company-server"
+            placeholder="e.g. company-server"
           ></el-input>
         </el-form-item>
 
-        <el-form-item label="配置内容">
-          <div class="editor-actions">
-            <el-button size="small" @click="triggerImport">
-              <el-icon class="el-icon--left"><Upload /></el-icon> 导入文件
-            </el-button>
-            <input
-              type="file"
-              ref="fileInput"
-              style="display: none"
-              accept=".toml,.ini,.json,.yaml,.yml"
-              @change="handleFileImport"
-            />
+        <el-form-item label="Configuration (TOML/INI)">
+          <div class="editor-toolbar">
+            <span class="editor-hint">Supports TOML, INI, JSON, YAML</span>
+            <div class="toolbar-actions">
+              <el-button size="small" @click="triggerImport" plain>
+                <el-icon class="el-icon--left"><Upload /></el-icon> Import File
+              </el-button>
+              <input
+                type="file"
+                ref="fileInput"
+                style="display: none"
+                accept=".toml,.ini,.json,.yaml,.yml"
+                @change="handleFileImport"
+              />
+            </div>
           </div>
           <el-input
             v-model="currentProfile.content"
             type="textarea"
             :rows="15"
-            font-family="monospace"
-            placeholder="在此粘贴您的 frpc 配置内容..."
+            placeholder="Paste your frpc configuration here..."
             class="code-editor"
+            spellcheck="false"
           ></el-input>
         </el-form-item>
       </el-form>
 
       <template #footer>
         <span class="dialog-footer">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="saveProfile">保存</el-button>
+          <el-button @click="dialogVisible = false">Cancel</el-button>
+          <el-button type="primary" @click="saveProfile">Save Profile</el-button>
         </span>
       </template>
     </el-dialog>
@@ -190,8 +160,6 @@ import {
   Edit,
   Delete,
   Document,
-  Connection,
-  Clock,
   Upload,
 } from '@element-plus/icons-vue'
 
@@ -399,27 +367,21 @@ onMounted(() => {
 
 <style scoped>
 .profiles-container {
-  padding: 24px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 14px;
+  /* No default background/padding needed as it's handled by app shell */
 }
 
 .header-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
   margin-bottom: 32px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .title-section h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 28px;
   color: var(--el-text-color-primary);
+  font-weight: 700;
 }
 
 .subtitle {
@@ -429,129 +391,178 @@ onMounted(() => {
   display: block;
 }
 
+.create-btn {
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.profiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 24px;
+}
+
 .profile-card {
-  margin-bottom: 24px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
   background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 16px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
 }
 
 .profile-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.1);
+  border-color: var(--el-color-primary-light-5);
 }
 
 .active-profile {
-  border: 1px solid var(--el-color-success);
-  background-color: var(--el-color-success-light-9);
+  border-color: var(--el-color-success-light-5);
+  background: linear-gradient(to bottom right, var(--el-bg-color), var(--el-color-success-light-9));
 }
 
-.active-profile :deep(.el-card__header) {
-  background-color: var(--el-color-success-light-8);
-  border-bottom-color: var(--el-color-success);
+.active-profile:hover {
+  box-shadow: 0 12px 24px -10px rgba(103, 194, 58, 0.15);
 }
 
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  margin-bottom: 20px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 8px;
-  overflow: hidden;
+  gap: 12px;
 }
 
-.profile-icon {
-  color: var(--el-color-primary);
+.icon-wrapper {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--el-fill-color-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+  font-size: 20px;
 }
 
-.active-profile .profile-icon {
-  color: #67c23a;
+.active-profile .icon-wrapper {
+  background: var(--el-color-success-light-8);
+  color: var(--el-color-success);
 }
 
 .profile-name {
   font-weight: 600;
   font-size: 16px;
   color: var(--el-text-color-primary);
-  white-space: nowrap;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-badge {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  font-weight: 600;
+}
+
+.status-badge.is-active {
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
 }
 
 .profile-content {
-  padding: 8px 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
 .info-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
-  font-size: 14px;
-  color: var(--el-text-color-regular);
-}
-
-.info-row:last-child {
-  margin-bottom: 0;
+  font-size: 13px;
 }
 
 .label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   color: var(--el-text-color-secondary);
 }
 
 .value {
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  color: var(--el-text-color-primary);
   font-weight: 500;
 }
 
 .server-addr {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  font-family: var(--font-mono);
+  background: var(--el-fill-color-light);
   padding: 2px 6px;
   border-radius: 4px;
 }
 
-.active-profile .server-addr {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-8);
+.status-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.connection-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-danger);
+}
+
+.connection-dot.connected {
+  background: var(--el-color-success);
+  box-shadow: 0 0 0 2px var(--el-color-success-light-8);
+}
+
+.proxy-count {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
 .card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px dashed var(--el-border-color-lighter);
-}
-
-.active-profile .card-actions {
-  border-top-color: var(--el-color-success-light-7);
-}
-
-.editor-actions {
-  margin-bottom: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Editor Dialog */
+.editor-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.editor-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .code-editor :deep(.el-textarea__inner) {
-  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-  background-color: var(--el-fill-color-light);
+  font-family: var(--font-mono);
+  background-color: var(--el-fill-color-dark);
   color: var(--el-text-color-primary);
-  line-height: 1.5;
-}
-
-@media (max-width: 768px) {
-  .profiles-container {
-    padding: 16px;
-  }
+  line-height: 1.6;
+  font-size: 13px;
 }
 </style>

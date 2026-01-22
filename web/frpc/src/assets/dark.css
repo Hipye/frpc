@@ -1,6 +1,45 @@
 html.dark {
-  --el-bg-color: #1f242a;
-  --el-bg-color-page: #16191d;
-  --el-fill-color-blank: #1f242a;
-  background-color: #16191d;
+  /* Element Plus Overrides */
+  --el-color-primary: #38bdf8;
+  --el-color-primary-light-3: #0ea5e9;
+  --el-color-primary-light-5: #0284c7;
+  --el-color-primary-light-7: #0369a1;
+  --el-color-primary-light-8: #075985;
+  --el-color-primary-light-9: #0c4a6e;
+  --el-color-primary-dark-2: #7dd3fc;
+  
+  --el-bg-color: #1e293b;
+  --el-bg-color-page: #0f172a;
+  --el-bg-color-overlay: #1e293b;
+  --el-text-color-primary: #f1f5f9;
+  --el-text-color-regular: #cbd5e1;
+  --el-text-color-secondary: #94a3b8;
+  --el-border-color: #334155;
+  --el-border-color-light: #475569;
+  --el-border-color-lighter: #334155;
+  --el-fill-color-blank: #1e293b;
+  --el-fill-color-light: #334155;
+  
+  /* App Custom Variables */
+  --app-bg-color: #0f172a;
+  --app-text-color: #f1f5f9;
+}
+
+html.dark body {
+  background-color: var(--app-bg-color);
+  color: var(--app-text-color);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #475569;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+html.dark .glass-panel {
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
 }
