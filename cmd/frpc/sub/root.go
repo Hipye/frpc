@@ -39,13 +39,14 @@ import (
 )
 
 var (
-	cfgFile          string
-	cfgDir           string
-	showVersion      bool
-	strictConfigMode bool
-	allowUnsafe      []string
-	noConfig         bool
-	profileName      string
+	cfgFile           string
+	cfgDir            string
+	showVersion       bool
+	strictConfigMode  bool
+	allowUnsafe       []string
+	noConfig          bool
+	profileName       string
+	autoStartProfiles bool
 )
 
 func init() {
@@ -55,6 +56,7 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&strictConfigMode, "strict_config", "", true, "strict config parsing mode, unknown fields will cause an errors")
 	rootCmd.PersistentFlags().BoolVarP(&noConfig, "no-config", "", false, "start without config file (web dashboard only)")
 	rootCmd.PersistentFlags().StringVarP(&profileName, "profile", "p", "", "start with a specific profile from profiles directory")
+	rootCmd.PersistentFlags().BoolVarP(&autoStartProfiles, "auto-start-profiles", "", false, "automatically start all profiles from profiles directory on startup")
 
 	rootCmd.PersistentFlags().StringSliceVarP(&allowUnsafe, "allow-unsafe", "", []string{},
 		fmt.Sprintf("allowed unsafe features, one or more of: %s", strings.Join(security.ClientUnsafeFeatures, ", ")))
@@ -168,19 +170,20 @@ func runClientWithContext(ctx context.Context, cfgFilePath string, unsafeFeature
 		fmt.Printf("Starting with profile '%s' from %s\n", profileName, profilePath)
 	}
 
-	// Handle config-free mode
-	if noConfig {
-		fmt.Println("Starting in config-free mode (web dashboard only)")
-		fmt.Println("Access the web dashboard to import or create configuration profiles")
-		return startConfigFreeMode(unsafeFeatures)
+	// Handle config-free mode or auto-start profiles
+	// Auto-start profiles by default when no config file and no specific profile selected
+	shouldAutoStartProfiles := (noConfig || autoStartProfiles) && profileName == ""
+
+	if shouldAutoStartProfiles {
+		return startConfigFreeOrAutoStartMode(unsafeFeatures, true)
 	}
 
 	// Check if config file exists
 	if _, err := os.Stat(cfgFilePath); os.IsNotExist(err) {
 		fmt.Printf("Config file '%s' not found\n", cfgFilePath)
 		fmt.Println("Starting in config-free mode (web dashboard only)")
-		fmt.Println("Access the web dashboard to import or create configuration profiles")
-		return startConfigFreeMode(unsafeFeatures)
+		fmt.Println("Access to web dashboard to import or create configuration profiles")
+		return startConfigFreeOrAutoStartMode(unsafeFeatures, false)
 	}
 
 	cfg, proxyCfgs, visitorCfgs, isLegacyFormat, err := config.LoadClientConfig(cfgFilePath, strictConfigMode)
@@ -253,18 +256,19 @@ func startServiceWithContext(
 	return svr.Run(ctx)
 }
 
-// startConfigFreeMode starts the client in config-free mode with only web dashboard
-func startConfigFreeMode(unsafeFeatures *security.UnsafeFeatures) error {
+// startConfigFreeOrAutoStartMode starts the client in config-free mode with only web dashboard
+// Optionally auto-starts all profiles from the profiles directory
+func startConfigFreeOrAutoStartMode(unsafeFeatures *security.UnsafeFeatures, autoStart bool) error {
 	// Create minimal configuration with only web server enabled
 	loginFailExit := false
 	cfg := &v1.ClientCommonConfig{
-		ServerAddr:    "127.0.0.1", // Dummy server address
-		ServerPort:    7000,         // Dummy server port
+		ServerAddr:    "127.0.0.1",    // Dummy server address
+		ServerPort:    7000,           // Dummy server port
 		LoginFailExit: &loginFailExit, // Don't exit on login failure
 		WebServer: v1.WebServerConfig{
-			Addr: "0.0.0.0",
-			Port: 7400,
-			User: "admin",
+			Addr:     "0.0.0.0",
+			Port:     7400,
+			User:     "admin",
 			Password: "admin",
 		},
 		Log: v1.LogConfig{
@@ -279,22 +283,35 @@ func startConfigFreeMode(unsafeFeatures *security.UnsafeFeatures) error {
 
 	log.InitLogger(cfg.Log.To, cfg.Log.Level, int(cfg.Log.MaxDays), cfg.Log.DisablePrintColor)
 
-	fmt.Println("")
-	fmt.Println("=" + strings.Repeat("=", 70))
-	fmt.Println("  FRP Client - Config-Free Mode")
-	fmt.Println("=" + strings.Repeat("=", 70))
-	fmt.Printf("  Web Dashboard: http://0.0.0.0:7400\n")
-	fmt.Printf("  Default Credentials: admin / admin\n")
-	fmt.Println("")
-	fmt.Println("  To get started:")
-	fmt.Println("  1. Open the web dashboard in your browser")
-	fmt.Println("  2. Navigate to the 'Profiles' section")
-	fmt.Println("  3. Import a config file or create a new profile")
-	fmt.Println("  4. Activate the profile to start proxying")
-	fmt.Println("=" + strings.Repeat("=", 70))
-	fmt.Println("")
-
-	log.Infof("starting frpc in config-free mode")
+	if autoStart {
+		fmt.Println("")
+		fmt.Println("=" + strings.Repeat("=", 70))
+		fmt.Println("  FRP Client - Auto-Start Profiles Mode")
+		fmt.Println("=" + strings.Repeat("=", 70))
+		fmt.Printf("  Web Dashboard: http://0.0.0.0:7400\n")
+		fmt.Printf("  Default Credentials: admin / admin\n")
+		fmt.Println("")
+		fmt.Println("  Automatically starting all profiles from profiles directory...")
+		fmt.Println("=" + strings.Repeat("=", 70))
+		fmt.Println("")
+		log.Infof("starting frpc in auto-start profiles mode")
+	} else {
+		fmt.Println("")
+		fmt.Println("=" + strings.Repeat("=", 70))
+		fmt.Println("  FRP Client - Config-Free Mode")
+		fmt.Println("=" + strings.Repeat("=", 70))
+		fmt.Printf("  Web Dashboard: http://0.0.0.0:7400\n")
+		fmt.Printf("  Default Credentials: admin / admin\n")
+		fmt.Println("")
+		fmt.Println("  To get started:")
+		fmt.Println("  1. Open the web dashboard in your browser")
+		fmt.Println("  2. Navigate to the 'Profiles' section")
+		fmt.Println("  3. Import a config file or create a new profile")
+		fmt.Println("  4. Activate the profile to start proxying")
+		fmt.Println("=" + strings.Repeat("=", 70))
+		fmt.Println("")
+		log.Infof("starting frpc in config-free mode")
+	}
 
 	// Create service with minimal config (no proxies)
 	svr, err := client.NewService(client.ServiceOptions{
@@ -328,5 +345,18 @@ func startConfigFreeMode(unsafeFeatures *security.UnsafeFeatures) error {
 
 	// Run web server only - we'll modify this to skip the frps connection
 	// For now, let it try to connect but it won't affect the web dashboard
-	return svr.Run(ctx)
+	if err := svr.Run(ctx); err != nil {
+		return err
+	}
+
+	// Auto-start profiles if requested
+	if autoStart {
+		if err := svr.AutoStartProfiles(unsafeFeatures); err != nil {
+			log.Warnf("failed to auto-start profiles: %v", err)
+		}
+	}
+
+	// Keep the service running until context is cancelled
+	<-ctx.Done()
+	return nil
 }

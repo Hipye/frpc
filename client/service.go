@@ -29,7 +29,9 @@ import (
 
 	"github.com/fatedier/frp/client/proxy"
 	"github.com/fatedier/frp/pkg/auth"
+	"github.com/fatedier/frp/pkg/config"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/config/v1/validation"
 	"github.com/fatedier/frp/pkg/msg"
 	"github.com/fatedier/frp/pkg/policy/security"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
@@ -571,4 +573,118 @@ type statusExporterImpl struct {
 
 func (s *statusExporterImpl) GetProxyStatus(name string) (*proxy.WorkingStatus, bool) {
 	return s.getProxyStatusFunc(name)
+}
+
+// AutoStartProfiles automatically loads and starts all profiles from the profiles directory
+func (svr *Service) AutoStartProfiles(unsafeFeatures *security.UnsafeFeatures) error {
+	if svr.profileManager == nil {
+		return fmt.Errorf("profile manager not available")
+	}
+
+	profiles, err := svr.profileManager.ListProfiles()
+	if err != nil {
+		return fmt.Errorf("failed to list profiles: %v", err)
+	}
+
+	if len(profiles) == 0 {
+		log.Infof("No profiles found in profiles directory")
+		return nil
+	}
+
+	log.Infof("Found %d profile(s) in profiles directory, auto-starting...", len(profiles))
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var successCount int
+	var errorCount int
+
+	for _, profile := range profiles {
+		wg.Add(1)
+		go func(p ProfileInfo) {
+			defer wg.Done()
+
+			content, err := svr.profileManager.GetProfile(p.Name)
+			if err != nil {
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				log.Warnf("failed to load profile '%s': %v", p.Name, err)
+				return
+			}
+
+			var cfg v1.ClientConfig
+			if err := config.LoadConfigure([]byte(content), &cfg, false); err != nil {
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				log.Warnf("failed to parse profile '%s': %v", p.Name, err)
+				return
+			}
+
+			cfg.ClientCommonConfig.Complete()
+
+			proxyCfgs := make([]v1.ProxyConfigurer, 0, len(cfg.Proxies))
+			for idx := range cfg.Proxies {
+				cfg.Proxies[idx].ProxyConfigurer.Complete(cfg.ClientCommonConfig.User)
+				proxyCfgs = append(proxyCfgs, cfg.Proxies[idx].ProxyConfigurer)
+			}
+
+			visitorCfgs := make([]v1.VisitorConfigurer, 0, len(cfg.Visitors))
+			for idx := range cfg.Visitors {
+				cfg.Visitors[idx].VisitorConfigurer.Complete(&cfg.ClientCommonConfig)
+				visitorCfgs = append(visitorCfgs, cfg.Visitors[idx].VisitorConfigurer)
+			}
+
+			if _, err := validation.ValidateAllClientConfig(&cfg.ClientCommonConfig, proxyCfgs, visitorCfgs, unsafeFeatures); err != nil {
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				log.Warnf("failed to validate profile '%s': %v", p.Name, err)
+				return
+			}
+
+			child, exists, err := svr.ensureChildService(p.Name, &cfg.ClientCommonConfig)
+			if err != nil {
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				log.Warnf("failed to start child service for profile '%s': %v", p.Name, err)
+				return
+			}
+
+			if exists {
+				if err := child.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
+					mu.Lock()
+					errorCount++
+					mu.Unlock()
+					log.Warnf("failed to update config for profile '%s': %v", p.Name, err)
+					return
+				}
+			}
+
+			if err := child.UpdateAllConfigurer(proxyCfgs, visitorCfgs); err != nil {
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				log.Warnf("failed to activate profile '%s': %v", p.Name, err)
+				return
+			}
+
+			svr.profileManager.SetActiveProfile(p.Name)
+			mu.Lock()
+			successCount++
+			mu.Unlock()
+			log.Infof("successfully started profile '%s' (server: %s:%d)", p.Name, p.ServerAddr, p.ServerPort)
+		}(profile)
+	}
+
+	wg.Wait()
+
+	if errorCount > 0 {
+		log.Warnf("auto-start completed: %d success, %d failed", successCount, errorCount)
+	} else {
+		log.Infof("auto-start completed: all %d profile(s) started successfully", successCount)
+	}
+
+	return nil
 }

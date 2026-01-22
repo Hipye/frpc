@@ -33,10 +33,10 @@ import (
 
 // ProfileInfo contains metadata about a configuration profile
 type ProfileInfo struct {
-	Name         string    `json:"name"`
-	ServerAddr   string    `json:"serverAddr"`
-	ServerPort   int       `json:"serverPort"`
-	LastModified time.Time `json:"lastModified"`
+	Name          string    `json:"name"`
+	ServerAddr    string    `json:"serverAddr"`
+	ServerPort    int       `json:"serverPort"`
+	LastModified  time.Time `json:"lastModified"`
 	IsActive      bool      `json:"isActive"`
 	Connected     bool      `json:"connected,omitempty"`
 	ProxyCount    int       `json:"proxyCount,omitempty"`
@@ -49,6 +49,7 @@ type ProfileManager struct {
 	profilesDir        string
 	activeProfileName  string
 	activeProfileNames map[string]struct{}
+	stateFile          string
 }
 
 var ErrProfileExists = errors.New("profile already exists")
@@ -56,7 +57,7 @@ var ErrProfileExists = errors.New("profile already exists")
 // NewProfileManager creates a new profile manager
 func NewProfileManager(configFilePath string) (*ProfileManager, error) {
 	var profilesDir string
-	
+
 	if configFilePath != "" {
 		// Profiles directory is relative to the config file
 		configDir := filepath.Dir(configFilePath)
@@ -174,7 +175,7 @@ func (pm *ProfileManager) getProfileInfo(name, filePath string) (ProfileInfo, er
 // GetProfile reads a specific profile's configuration
 func (pm *ProfileManager) GetProfile(name string) (string, error) {
 	filePath := pm.getProfilePath(name)
-	
+
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -231,7 +232,7 @@ func (pm *ProfileManager) DeleteProfile(name string) error {
 	}
 
 	filePath := pm.getProfilePath(name)
-	
+
 	if err := os.Remove(filePath); err != nil {
 		if os.IsNotExist(err) {
 			return fmt.Errorf("profile '%s' not found", name)
@@ -245,7 +246,7 @@ func (pm *ProfileManager) DeleteProfile(name string) error {
 // ExportProfile returns the profile content for download
 func (pm *ProfileManager) ExportProfile(name string) ([]byte, string, error) {
 	filePath := pm.getProfilePath(name)
-	
+
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -340,4 +341,59 @@ func (pm *ProfileManager) detectConfigFormat(content []byte) string {
 
 	// Default to TOML
 	return ".toml"
+}
+
+// loadActiveState loads active profiles state from file
+func (pm *ProfileManager) loadActiveState() error {
+	content, err := os.ReadFile(pm.stateFile)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+
+	var state map[string]bool
+	if err := json.Unmarshal(content, &state); err != nil {
+		return err
+	}
+
+	pm.activeProfileNames = make(map[string]struct{})
+	for name, active := range state {
+		if active {
+			pm.activeProfileNames[name] = struct{}{}
+		}
+	}
+	if len(pm.activeProfileNames) == 1 {
+		for n := range pm.activeProfileNames {
+			pm.activeProfileName = n
+			break
+		}
+	}
+
+	return nil
+}
+
+// saveActiveState saves active profiles state to file
+func (pm *ProfileManager) saveActiveState() error {
+	state := make(map[string]bool)
+	for name := range pm.activeProfileNames {
+		state[name] = true
+	}
+
+	content, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(pm.stateFile, content, 0644)
+}
+
+// GetActiveProfiles returns list of active profile names
+func (pm *ProfileManager) GetActiveProfiles() []string {
+	var names []string
+	for name := range pm.activeProfileNames {
+		names = append(names, name)
+	}
+	return names
 }
