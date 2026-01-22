@@ -26,7 +26,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/fatedier/frp/pkg/config"
+	"github.com/fatedier/frp/pkg/config/legacy"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/util/log"
 )
 
 // ProfileInfo contains metadata about a configuration profile
@@ -286,11 +288,35 @@ func (pm *ProfileManager) profileExists(name string) bool {
 
 // validateConfig validates a configuration string
 func (pm *ProfileManager) validateConfig(content []byte) error {
-	// Try to parse the configuration
+	log.Infof("Validating config content (len=%d): \n%s", len(content), string(content))
+
+	// Try to parse the configuration as v1
 	var cfg v1.ClientConfig
 	if err := config.LoadConfigure(content, &cfg, false); err != nil {
+		log.Warnf("v1 config parsing failed: %v", err)
+
+		// If v1 parsing fails, try to parse as legacy INI
+		legacyCommon, errIni := legacy.UnmarshalClientConfFromIni(content)
+		if errIni == nil {
+			log.Infof("Legacy INI common section parsed successfully")
+			// Legacy INI common section parsed successfully, now check proxies
+			if _, _, errProxy := legacy.LoadAllProxyConfsFromIni(legacyCommon.User, content, legacyCommon.Start); errProxy == nil {
+				log.Infof("Legacy INI proxies parsed successfully")
+				return nil
+			} else {
+				log.Warnf("Legacy INI proxies parsing failed: %v", errProxy)
+			}
+		} else {
+			log.Warnf("Legacy INI common parsing failed: %v", errIni)
+		}
+
+		// Provide a more user-friendly error message for JSON array input
+		if strings.Contains(err.Error(), "cannot unmarshal array into Go value of type") {
+			return fmt.Errorf("configuration must be a valid TOML table or JSON object, not an array. If you are trying to add multiple proxies, use [[proxies]] syntax. (Debug: v1 error: %v, INI error: %v)", err, errIni)
+		}
 		return err
 	}
+	log.Infof("Successfully parsed as v1 config")
 	return nil
 }
 

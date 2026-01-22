@@ -33,6 +33,8 @@ import (
 
 	"github.com/fatedier/frp/client/proxy"
 	"github.com/fatedier/frp/pkg/config"
+	"github.com/fatedier/frp/pkg/config/legacy"
+	"github.com/fatedier/frp/pkg/config/types"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/config/v1/validation"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
@@ -548,18 +550,62 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 	// Parse the configuration
 	var cfg v1.ClientConfig
 	if err := config.LoadConfigure([]byte(content), &cfg, false); err != nil {
+		// Try to parse as Legacy INI
+		legacyCommon, errIni := legacy.UnmarshalClientConfFromIni([]byte(content))
+		if errIni != nil {
+			res.Code = 400
+			res.Msg = fmt.Sprintf("invalid configuration: %v", err)
+			log.Warnf("activate profile failed: %s", res.Msg)
+			return
+		}
+		
+		// Parse proxies
+		legacyProxies, legacyVisitors, errProxy := legacy.LoadAllProxyConfsFromIni(legacyCommon.User, []byte(content), legacyCommon.Start)
+		if errProxy != nil {
+			res.Code = 400
+			res.Msg = fmt.Sprintf("invalid legacy INI configuration: %v", errProxy)
+			log.Warnf("activate profile failed: %s", res.Msg)
+			return
+		}
+
+		// Convert to v1
+		cfg.ClientCommonConfig = *legacy.Convert_ClientCommonConf_To_v1(&legacyCommon)
+		if cfg.ClientCommonConfig.Log.Level == "" {
+			cfg.ClientCommonConfig.Log.Level = "info"
+		}
+		for _, c := range legacyProxies {
+			cfg.Proxies = append(cfg.Proxies, v1.TypedProxyConfig{
+				ProxyConfigurer: legacy.Convert_ProxyConf_To_v1(c),
+			})
+		}
+		for _, c := range legacyVisitors {
+			cfg.Visitors = append(cfg.Visitors, v1.TypedVisitorConfig{
+				VisitorConfigurer: legacy.Convert_VisitorConf_To_v1(c),
+			})
+		}
+	}
+
+	if err := cfg.ClientCommonConfig.Complete(); err != nil {
 		res.Code = 400
-		res.Msg = fmt.Sprintf("invalid configuration: %v", err)
+		res.Msg = fmt.Sprintf("configuration validation failed: %v", err)
+		log.Warnf("activate profile failed: %s", res.Msg)
 		return
 	}
 
-	// Validate the configuration
 	proxyCfgs := make([]v1.ProxyConfigurer, 0, len(cfg.Proxies))
 	for _, p := range cfg.Proxies {
+		p.ProxyConfigurer.Complete(cfg.ClientCommonConfig.User)
+		base := p.ProxyConfigurer.GetBaseConfig()
+		mode := strings.TrimSpace(strings.ToLower(base.Transport.BandwidthLimitMode))
+		if mode == "" {
+			mode = types.BandwidthLimitModeClient
+		}
+		base.Transport.BandwidthLimitMode = mode
 		proxyCfgs = append(proxyCfgs, p.ProxyConfigurer)
 	}
 	visitorCfgs := make([]v1.VisitorConfigurer, 0, len(cfg.Visitors))
 	for _, v := range cfg.Visitors {
+		v.VisitorConfigurer.Complete(&cfg.ClientCommonConfig)
 		visitorCfgs = append(visitorCfgs, v.VisitorConfigurer)
 	}
 
