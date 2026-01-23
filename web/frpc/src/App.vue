@@ -61,7 +61,6 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import { useDark, useToggle } from '@vueuse/core'
 import { Odometer, Files, Setting, Link, Moon, Sunny } from '@element-plus/icons-vue'
 

@@ -5,7 +5,12 @@
         <h2>Profiles</h2>
         <span class="subtitle">Manage your frpc configurations</span>
       </div>
-      <el-button type="primary" @click="showCreateDialog" size="large" class="create-btn">
+      <el-button
+        type="primary"
+        @click="showCreateDialog"
+        size="large"
+        class="create-btn"
+      >
         <el-icon class="el-icon--left"><Plus /></el-icon> New Profile
       </el-button>
     </div>
@@ -14,7 +19,9 @@
       v-if="profiles.length === 0"
       description="No profiles found. Create one to get started."
     >
-      <el-button type="primary" @click="showCreateDialog">Create Profile</el-button>
+      <el-button type="primary" @click="showCreateDialog"
+        >Create Profile</el-button
+      >
     </el-empty>
 
     <div class="profiles-grid" v-else>
@@ -29,7 +36,9 @@
             <div class="icon-wrapper">
               <el-icon><Document /></el-icon>
             </div>
-            <span class="profile-name" :title="profile.name">{{ profile.name }}</span>
+            <span class="profile-name" :title="profile.name">{{
+              profile.name
+            }}</span>
           </div>
           <div class="status-badge" :class="{ 'is-active': profile.isActive }">
             {{ profile.isActive ? 'Running' : 'Stopped' }}
@@ -40,7 +49,9 @@
           <div class="info-row">
             <span class="label">Server</span>
             <span class="value server-addr">
-              {{ profile.serverAddr || 'Not set' }}:{{ profile.serverPort || 7000 }}
+              {{ profile.serverAddr || 'Not set' }}:{{
+                profile.serverPort || 7000
+              }}
             </span>
           </div>
 
@@ -52,9 +63,16 @@
           <div class="info-row" v-if="profile.isActive">
             <span class="label">Status</span>
             <div class="status-value">
-              <span class="connection-dot" :class="{ 'connected': profile.connected }"></span>
+              <span
+                class="connection-dot"
+                :class="{ connected: profile.connected }"
+              ></span>
               {{ profile.connected ? 'Connected' : 'Disconnected' }}
-              <span class="proxy-count">({{ profile.activeProxies || 0 }}/{{ profile.proxyCount || 0 }})</span>
+              <span class="proxy-count"
+                >({{ profile.activeProxies || 0 }}/{{
+                  profile.proxyCount || 0
+                }})</span
+              >
             </div>
           </div>
         </div>
@@ -69,6 +87,18 @@
               plain
             >
               <el-icon><VideoPlay /></el-icon>
+            </el-button>
+          </el-tooltip>
+
+          <el-tooltip content="Stop Profile" placement="top">
+            <el-button
+              type="warning"
+              circle
+              :disabled="!profile.isActive"
+              @click="deactivateProfile(profile.name)"
+              plain
+            >
+              <el-icon><VideoPause /></el-icon>
             </el-button>
           </el-tooltip>
 
@@ -144,7 +174,9 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="dialogVisible = false">Cancel</el-button>
-          <el-button type="primary" @click="saveProfile">Save Profile</el-button>
+          <el-button type="primary" @click="saveProfile"
+            >Save Profile</el-button
+          >
         </span>
       </template>
     </el-dialog>
@@ -157,6 +189,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Plus,
   VideoPlay,
+  VideoPause,
   Edit,
   Delete,
   Document,
@@ -360,6 +393,23 @@ const activateProfile = async (name: string) => {
   }
 }
 
+const deactivateProfile = async (name: string) => {
+  try {
+    const res = await fetch(`/api/profiles/${name}/deactivate`, {
+      method: 'POST',
+    })
+    if (res.ok) {
+      ElMessage.success('Profile deactivated')
+      fetchProfiles()
+    } else {
+      const err = await res.text()
+      ElMessage.error('Failed to deactivate: ' + err)
+    }
+  } catch (error) {
+    ElMessage.error('Network error')
+  }
+}
+
 onMounted(() => {
   fetchProfiles()
 })
@@ -422,7 +472,11 @@ onMounted(() => {
 
 .active-profile {
   border-color: var(--el-color-success-light-5);
-  background: linear-gradient(to bottom right, var(--el-bg-color), var(--el-color-success-light-9));
+  background: linear-gradient(
+    to bottom right,
+    var(--el-bg-color),
+    var(--el-color-success-light-9)
+  );
 }
 
 .active-profile:hover {
