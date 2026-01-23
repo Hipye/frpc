@@ -1,58 +1,105 @@
 <template>
   <div id="app" class="app-shell">
-    <aside class="app-sidebar">
+    <aside class="app-sidebar" :class="{ 'is-open': isSidebarOpen }">
       <div class="sidebar-header">
         <div class="brand">
-          <div class="logo">F</div>
-          <span class="brand-text">frp client</span>
+          <div class="logo">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M13 2L3 14H12L11 22L21 10H12L13 2Z"
+                fill="currentColor"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+          <div class="brand-info">
+            <span class="brand-text">frp client</span>
+            <span class="brand-version">v0.1.0</span>
+          </div>
         </div>
       </div>
-      
-      <el-menu
-        default-active="/"
-        class="sidebar-menu"
-        :router="true"
-        @select="handleSelect"
-      >
-        <el-menu-item index="/">
-          <el-icon><Odometer /></el-icon>
-          <span>Overview</span>
-        </el-menu-item>
-        <el-menu-item index="/profiles">
-          <el-icon><Files /></el-icon>
-          <span>Profiles</span>
-        </el-menu-item>
-        <el-menu-item index="/configure">
-          <el-icon><Setting /></el-icon>
-          <span>Configure</span>
-        </el-menu-item>
-        <el-menu-item index="github">
-          <el-icon><Link /></el-icon>
-          <span>Help</span>
-        </el-menu-item>
-      </el-menu>
+
+      <div class="sidebar-content">
+        <el-menu
+          :default-active="activeRoute"
+          class="sidebar-menu"
+          :router="true"
+          @select="handleSelect"
+        >
+          <div class="menu-label">MENU</div>
+          <el-menu-item index="/">
+            <el-icon><Odometer /></el-icon>
+            <span>Overview</span>
+          </el-menu-item>
+          <el-menu-item index="/profiles">
+            <el-icon><Files /></el-icon>
+            <span>Profiles</span>
+          </el-menu-item>
+          <el-menu-item index="/configure">
+            <el-icon><Setting /></el-icon>
+            <span>Configure</span>
+          </el-menu-item>
+
+          <div class="menu-spacer"></div>
+
+          <div class="menu-label">EXTERNAL</div>
+          <el-menu-item index="github">
+            <el-icon><Link /></el-icon>
+            <span>GitHub</span>
+          </el-menu-item>
+        </el-menu>
+      </div>
 
       <div class="sidebar-footer">
-        <div class="theme-toggle" @click="toggleDark()">
-          <el-icon v-if="isDark"><Moon /></el-icon>
-          <el-icon v-else><Sunny /></el-icon>
-          <span>{{ isDark ? 'Dark Mode' : 'Light Mode' }}</span>
+        <div class="theme-card" @click="toggleDark()">
+          <div class="theme-icon">
+            <el-icon v-if="isDark"><Moon /></el-icon>
+            <el-icon v-else><Sunny /></el-icon>
+          </div>
+          <div class="theme-info">
+            <span class="theme-label">{{
+              isDark ? 'Dark Mode' : 'Light Mode'
+            }}</span>
+            <span class="theme-sub">Click to switch</span>
+          </div>
         </div>
       </div>
     </aside>
 
     <main class="app-main">
+      <div
+        class="sidebar-overlay"
+        v-if="isSidebarOpen"
+        @click="isSidebarOpen = false"
+      ></div>
       <header class="app-header">
-        <div class="header-title">Dashboard</div>
-        <div class="header-actions">
-           <!-- Placeholder for future header actions -->
+        <div class="header-left">
+          <el-button class="mobile-toggle" @click="toggleSidebar" circle>
+            <el-icon><Menu /></el-icon>
+          </el-button>
+          <h1 class="page-title">{{ pageTitle }}</h1>
+        </div>
+        <div class="header-right">
+          <!-- Future user profile or notification area -->
+          <div class="avatar-placeholder">
+            <el-icon><User /></el-icon>
+          </div>
         </div>
       </header>
-      
+
       <div class="content-wrapper">
         <router-view v-slot="{ Component }">
           <transition name="fade" mode="out-in">
-            <component :is="Component" />
+            <keep-alive>
+              <component :is="Component" />
+            </keep-alive>
           </transition>
         </router-view>
       </div>
@@ -61,11 +108,43 @@
 </template>
 
 <script setup lang="ts">
+import { ref, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { useDark, useToggle } from '@vueuse/core'
-import { Odometer, Files, Setting, Link, Moon, Sunny } from '@element-plus/icons-vue'
+import {
+  Odometer,
+  Files,
+  Setting,
+  Link,
+  Moon,
+  Sunny,
+  User,
+  Menu,
+} from '@element-plus/icons-vue'
 
 const isDark = useDark()
 const toggleDark = useToggle(isDark)
+const route = useRoute()
+const isSidebarOpen = ref(false)
+
+const toggleSidebar = () => {
+  isSidebarOpen.value = !isSidebarOpen.value
+}
+
+const activeRoute = computed(() => route.path)
+
+const pageTitle = computed(() => {
+  switch (route.path) {
+    case '/':
+      return 'Dashboard Overview'
+    case '/profiles':
+      return 'Configuration Profiles'
+    case '/configure':
+      return 'System Configure'
+    default:
+      return 'Dashboard'
+  }
+})
 
 const handleSelect = (key: string) => {
   if (key === 'github') {
@@ -97,53 +176,82 @@ const handleSelect = (key: string) => {
 }
 
 .sidebar-header {
-  height: var(--header-height);
+  height: 100px;
   display: flex;
   align-items: center;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: 0 32px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   text-decoration: none;
   color: var(--el-text-color-primary);
 }
 
 .logo {
-  width: 32px;
-  height: 32px;
-  background: linear-gradient(135deg, #38bdf8 0%, #3b82f6 100%);
-  border-radius: 8px;
+  width: 42px;
+  height: 42px;
+  background: var(--gradient-primary);
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  font-weight: 800;
-  font-size: 18px;
-  box-shadow: 0 4px 12px rgba(56, 189, 248, 0.3);
+  box-shadow: 0 8px 16px -4px rgba(99, 102, 241, 0.4);
+}
+
+.logo svg {
+  width: 24px;
+  height: 24px;
+}
+
+.brand-info {
+  display: flex;
+  flex-direction: column;
 }
 
 .brand-text {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.5px;
+  line-height: 1.2;
+}
+
+.brand-version {
+  font-size: 12px;
+  color: var(--app-text-muted);
+  font-weight: 500;
+}
+
+.sidebar-content {
+  flex: 1;
+  padding: 0 16px;
+  overflow-y: auto;
 }
 
 .sidebar-menu {
-  flex: 1;
   border-right: none !important;
   background: transparent !important;
-  padding: 24px 12px;
+}
+
+.menu-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--app-text-muted);
+  letter-spacing: 0.1em;
+  padding: 12px 16px 8px;
+  margin-top: 12px;
 }
 
 .app-sidebar .el-menu-item {
-  border-radius: 8px;
+  border-radius: 12px;
   margin-bottom: 4px;
-  height: 48px;
+  height: 50px;
   color: var(--el-text-color-regular);
+  font-weight: 500;
+  border: 1px solid transparent;
 }
 
 .app-sidebar .el-menu-item:hover {
@@ -152,13 +260,19 @@ const handleSelect = (key: string) => {
 }
 
 .app-sidebar .el-menu-item.is-active {
-  background-color: var(--el-color-primary-light-9);
+  background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
   font-weight: 600;
+  border-color: var(--el-color-primary-light-8);
 }
 
 .app-sidebar .el-menu-item .el-icon {
   font-size: 20px;
+  margin-right: 12px;
+}
+
+.menu-spacer {
+  height: 20px;
 }
 
 .sidebar-footer {
@@ -166,20 +280,50 @@ const handleSelect = (key: string) => {
   border-top: 1px solid var(--el-border-color-lighter);
 }
 
-.theme-toggle {
+.theme-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 8px;
+  gap: 16px;
+  padding: 16px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 16px;
   cursor: pointer;
-  color: var(--el-text-color-regular);
-  transition: all 0.2s;
+  transition: all 0.2s ease;
+  border: 1px solid transparent;
 }
 
-.theme-toggle:hover {
-  background-color: var(--el-fill-color-light);
+.theme-card:hover {
+  background: var(--el-fill-color);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.theme-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--el-bg-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--el-text-color-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.theme-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.theme-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.theme-sub {
+  font-size: 12px;
+  color: var(--app-text-muted);
 }
 
 /* Main Content */
@@ -189,6 +333,7 @@ const handleSelect = (key: string) => {
   display: flex;
   flex-direction: column;
   width: calc(100% - var(--sidebar-width));
+  position: relative;
 }
 
 .app-header {
@@ -196,27 +341,36 @@ const handleSelect = (key: string) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 40px;
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(12px);
+  padding: 0 48px;
   position: sticky;
   top: 0;
   z-index: 40;
-  border-bottom: 1px solid transparent;
+  background: var(--app-bg-color);
+  /* We use simple background to blend in, or could use glass effect if we want header to float */
 }
 
-html.dark .app-header {
-  background: rgba(15, 23, 42, 0.8);
-}
-
-.header-title {
-  font-size: 20px;
-  font-weight: 600;
+.page-title {
+  font-size: 24px;
+  font-weight: 700;
   color: var(--el-text-color-primary);
+  letter-spacing: -0.5px;
+}
+
+.avatar-placeholder {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--el-fill-color-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+  font-size: 20px;
+  cursor: pointer;
 }
 
 .content-wrapper {
-  padding: 32px 40px;
+  padding: 16px 48px 48px;
   flex: 1;
   max-width: 1600px;
   width: 100%;
@@ -224,19 +378,47 @@ html.dark .app-header {
   margin: 0 auto;
 }
 
+.mobile-toggle {
+  display: none;
+  margin-right: 16px;
+}
+
+.sidebar-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 45;
+  backdrop-filter: blur(4px);
+}
+
 /* Responsive */
 @media (max-width: 992px) {
+  .mobile-toggle {
+    display: flex;
+  }
+
   .app-sidebar {
     transform: translateX(-100%);
   }
-  
+
+  .app-sidebar.is-open {
+    transform: translateX(0);
+  }
+
   .app-main {
     margin-left: 0;
     width: 100%;
   }
 
   .content-wrapper {
-    padding: 20px;
+    padding: 24px;
+  }
+
+  .app-header {
+    padding: 0 24px;
   }
 }
 </style>

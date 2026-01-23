@@ -17,10 +17,16 @@ package main
 import (
 	_ "github.com/fatedier/frp/assets/frpc"
 	"github.com/fatedier/frp/cmd/frpc/sub"
+	"github.com/fatedier/frp/pkg/util/log"
 	"github.com/fatedier/frp/pkg/util/system"
 )
 
 func main() {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Errorf("panic recovered in main: %v", r)
+		}
+	}()
 	system.EnableCompatibilityMode()
 	sub.Execute()
 }

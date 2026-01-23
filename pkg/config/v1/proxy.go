@@ -246,7 +246,10 @@ func NewProxyConfigurerByType(proxyType ProxyType) ProxyConfigurer {
 	if !ok {
 		return nil
 	}
-	pc := reflect.New(v).Interface().(ProxyConfigurer)
+	pc, ok := reflect.New(v).Interface().(ProxyConfigurer)
+	if !ok {
+		return nil
+	}
 	pc.GetBaseConfig().Type = string(proxyType)
 	return pc
 }

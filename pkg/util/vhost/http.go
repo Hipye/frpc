@@ -258,7 +258,10 @@ func (rp *HTTPReverseProxy) connectHandler(rw http.ResponseWriter, req *http.Req
 
 	remote, err := rp.CreateConnection(req.Context().Value(RouteInfoKey).(*RequestRouteInfo), false)
 	if err != nil {
-		_ = NotFoundResponse().Write(client)
+		resp := NotFoundResponse()
+		if we := resp.Write(client); we != nil {
+			log.Errorf("failed to write not found response: %v", we)
+		}
 		client.Close()
 		return
 	}

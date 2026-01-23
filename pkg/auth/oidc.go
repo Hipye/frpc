@@ -208,10 +208,10 @@ type OidcAuthConsumer struct {
 	subjectsFromLogin []string
 }
 
-func NewTokenVerifier(cfg v1.AuthOIDCServerConfig) TokenVerifier {
+func NewTokenVerifier(cfg v1.AuthOIDCServerConfig) (TokenVerifier, error) {
 	provider, err := oidc.NewProvider(context.Background(), cfg.Issuer)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("failed to create OIDC provider: %w", err)
 	}
 	verifierConf := oidc.Config{
 		ClientID:          cfg.Audience,
@@ -219,7 +219,11 @@ func NewTokenVerifier(cfg v1.AuthOIDCServerConfig) TokenVerifier {
 		SkipExpiryCheck:   cfg.SkipExpiryCheck,
 		SkipIssuerCheck:   cfg.SkipIssuerCheck,
 	}
-	return provider.Verifier(&verifierConf)
+	verifier := provider.Verifier(&verifierConf)
+	if verifier == nil {
+		return nil, fmt.Errorf("failed to create OIDC verifier")
+	}
+	return verifier, nil
 }
 
 func NewOidcAuthVerifier(additionalAuthScopes []v1.AuthScope, verifier TokenVerifier) *OidcAuthConsumer {

@@ -52,7 +52,11 @@ func DefaultVisitorConf(visitorType VisitorType) VisitorConf {
 	if !ok {
 		return nil
 	}
-	return reflect.New(v).Interface().(VisitorConf)
+	cfg, ok := reflect.New(v).Interface().(VisitorConf)
+	if !ok {
+		return nil
+	}
+	return cfg
 }
 
 type BaseVisitorConf struct {

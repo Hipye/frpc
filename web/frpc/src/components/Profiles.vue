@@ -1,204 +1,217 @@
 <template>
   <div class="profiles-container">
-    <div class="header-actions">
-      <div class="title-section">
-        <h2>Profiles</h2>
-        <span class="subtitle">Manage your frpc configurations</span>
-      </div>
+    <div class="actions-bar">
       <el-button
         type="primary"
-        @click="showCreateDialog"
         size="large"
         class="create-btn"
+        @click="showCreateDialog"
       >
         <el-icon class="el-icon--left"><Plus /></el-icon> New Profile
       </el-button>
     </div>
 
-    <el-empty
-      v-if="profiles.length === 0"
-      description="No profiles found. Create one to get started."
-    >
-      <el-button type="primary" @click="showCreateDialog"
-        >Create Profile</el-button
-      >
-    </el-empty>
+    <div v-if="profiles.length === 0" class="empty-state">
+      <el-empty description="No profiles found. Create one to get started." />
+    </div>
 
     <div class="profiles-grid" v-else>
       <div
         v-for="profile in profiles"
         :key="profile.name"
         class="profile-card"
-        :class="{ 'active-profile': profile.isActive }"
+        :class="{ 'is-active': profile.isActive }"
       >
-        <div class="card-header">
-          <div class="header-left">
-            <div class="icon-wrapper">
-              <el-icon><Document /></el-icon>
+        <div class="card-glow"></div>
+
+        <div class="card-content">
+          <div class="card-top">
+            <div class="profile-icon">
+              <el-icon><Monitor /></el-icon>
             </div>
-            <span class="profile-name" :title="profile.name">{{
-              profile.name
-            }}</span>
-          </div>
-          <div class="status-badge" :class="{ 'is-active': profile.isActive }">
-            {{ profile.isActive ? 'Running' : 'Stopped' }}
-          </div>
-        </div>
-
-        <div class="profile-content">
-          <div class="info-row">
-            <span class="label">Server</span>
-            <span class="value server-addr">
-              {{ profile.serverAddr || 'Not set' }}:{{
-                profile.serverPort || 7000
-              }}
-            </span>
+            <div class="profile-header">
+              <h3 class="profile-name">{{ profile.name }}</h3>
+              <div class="profile-meta">
+                <span class="server-tag">
+                  <el-icon><Connection /></el-icon>
+                  {{ profile.serverAddr }}:{{ profile.serverPort }}
+                </span>
+              </div>
+            </div>
+            <div class="status-indicator" :class="{ active: profile.isActive }">
+              {{ profile.isActive ? 'Active' : 'Idle' }}
+            </div>
           </div>
 
-          <div class="info-row">
-            <span class="label">Modified</span>
-            <span class="value">{{ formatDate(profile.lastModified) }}</span>
-          </div>
-
-          <div class="info-row" v-if="profile.isActive">
-            <span class="label">Status</span>
-            <div class="status-value">
-              <span
-                class="connection-dot"
+          <div class="card-stats" v-if="profile.isActive">
+            <div class="stat-item">
+              <div class="stat-val">{{ profile.activeProxies || 0 }}</div>
+              <div class="stat-lbl">Running</div>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <div class="stat-val">{{ profile.proxyCount || 0 }}</div>
+              <div class="stat-lbl">Total</div>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <div
+                class="stat-val status-color"
                 :class="{ connected: profile.connected }"
-              ></span>
-              {{ profile.connected ? 'Connected' : 'Disconnected' }}
-              <span class="proxy-count"
-                >({{ profile.activeProxies || 0 }}/{{
-                  profile.proxyCount || 0
-                }})</span
               >
+                {{ profile.connected ? 'OK' : 'ERR' }}
+              </div>
+              <div class="stat-lbl">Health</div>
             </div>
           </div>
-        </div>
+          <div class="card-stats empty-stats" v-else>
+            <span class="inactive-text">Server configuration idle</span>
+          </div>
 
-        <div class="card-actions">
-          <el-tooltip content="Start Profile" placement="top">
-            <el-button
-              type="success"
-              circle
-              :disabled="profile.isActive"
-              @click="activateProfile(profile.name)"
-              plain
-            >
-              <el-icon><VideoPlay /></el-icon>
-            </el-button>
-          </el-tooltip>
+          <div class="card-actions">
+            <div class="action-group main">
+              <el-tooltip
+                content="Start Service"
+                placement="top"
+                v-if="!profile.isActive"
+              >
+                <button
+                  class="icon-btn success"
+                  @click="activateProfile(profile.name)"
+                >
+                  <el-icon><VideoPlay /></el-icon>
+                </button>
+              </el-tooltip>
+              <el-tooltip content="Stop Service" placement="top" v-else>
+                <button
+                  class="icon-btn warning"
+                  @click="deactivateProfile(profile.name)"
+                >
+                  <el-icon><VideoPause /></el-icon>
+                </button>
+              </el-tooltip>
+            </div>
 
-          <el-tooltip content="Stop Profile" placement="top">
-            <el-button
-              type="warning"
-              circle
-              :disabled="!profile.isActive"
-              @click="deactivateProfile(profile.name)"
-              plain
-            >
-              <el-icon><VideoPause /></el-icon>
-            </el-button>
-          </el-tooltip>
-
-          <el-tooltip content="Edit Profile" placement="top">
-            <el-button
-              type="primary"
-              circle
-              @click="editProfile(profile)"
-              plain
-            >
-              <el-icon><Edit /></el-icon>
-            </el-button>
-          </el-tooltip>
-
-          <el-tooltip content="Delete Profile" placement="top">
-            <el-button
-              type="danger"
-              circle
-              :disabled="profile.isActive"
-              @click="deleteProfile(profile.name)"
-              plain
-            >
-              <el-icon><Delete /></el-icon>
-            </el-button>
-          </el-tooltip>
+            <div class="action-group secondary">
+              <el-tooltip content="Edit Configuration" placement="top">
+                <button class="icon-btn" @click="editProfile(profile)">
+                  <el-icon><EditPen /></el-icon>
+                </button>
+              </el-tooltip>
+              <el-tooltip content="Delete Profile" placement="top">
+                <button
+                  class="icon-btn danger"
+                  :disabled="profile.isActive"
+                  @click="deleteProfile(profile.name)"
+                >
+                  <el-icon><Delete /></el-icon>
+                </button>
+              </el-tooltip>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Create/Edit Dialog -->
+    <!-- Dialog -->
     <el-dialog
       v-model="dialogVisible"
       :title="dialogMode === 'create' ? 'New Profile' : 'Edit Profile'"
-      width="60%"
+      width="800px"
       destroy-on-close
-      class="profile-dialog"
+      class="custom-dialog"
+      :close-on-click-modal="false"
     >
-      <el-form :model="currentProfile" label-position="top">
+      <el-form
+        :model="currentProfile"
+        label-position="top"
+        class="profile-form"
+      >
         <el-form-item label="Profile Name" v-if="dialogMode === 'create'">
           <el-input
             v-model="currentProfile.name"
-            placeholder="e.g. company-server"
-          ></el-input>
+            placeholder="e.g. production-server"
+            size="large"
+          />
         </el-form-item>
 
-        <el-form-item label="Configuration (TOML/INI)">
-          <div class="editor-toolbar">
-            <span class="editor-hint">Supports TOML, INI, JSON, YAML</span>
-            <div class="toolbar-actions">
-              <el-button size="small" @click="triggerImport" plain>
-                <el-icon class="el-icon--left"><Upload /></el-icon> Import File
-              </el-button>
-              <input
-                type="file"
-                ref="fileInput"
-                style="display: none"
-                accept=".toml,.ini,.json,.yaml,.yml"
-                @change="handleFileImport"
-              />
+        <el-form-item class="editor-item">
+          <template #label>
+            <div class="editor-label">
+              <span>Configuration</span>
+              <div class="editor-actions">
+                <el-button size="small" @click="triggerImport" text bg>
+                  <el-icon class="el-icon--left"><Upload /></el-icon> Import
+                </el-button>
+                <input
+                  type="file"
+                  ref="fileInput"
+                  style="display: none"
+                  accept=".toml,.ini,.json,.yaml,.yml"
+                  @change="handleFileImport"
+                />
+              </div>
             </div>
+          </template>
+
+          <div class="editor-container">
+            <codemirror
+              v-model="currentProfile.content"
+              placeholder="Paste your frpc configuration here..."
+              :style="{ height: '400px' }"
+              :autofocus="true"
+              :indent-with-tab="true"
+              :tab-size="2"
+              :extensions="extensions"
+            />
           </div>
-          <el-input
-            v-model="currentProfile.content"
-            type="textarea"
-            :rows="15"
-            placeholder="Paste your frpc configuration here..."
-            class="code-editor"
-            spellcheck="false"
-          ></el-input>
         </el-form-item>
       </el-form>
 
       <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="dialogVisible = false">Cancel</el-button>
-          <el-button type="primary" @click="saveProfile"
-            >Save Profile</el-button
+        <div class="dialog-footer">
+          <el-button @click="dialogVisible = false" size="large"
+            >Cancel</el-button
           >
-        </span>
+          <el-button type="primary" @click="saveProfile" size="large">
+            {{ dialogMode === 'create' ? 'Create Profile' : 'Save Changes' }}
+          </el-button>
+        </div>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+defineOptions({ name: 'ProfilesView' })
+
+import { ref, onActivated } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Plus,
   VideoPlay,
   VideoPause,
-  Edit,
+  EditPen,
   Delete,
-  Document,
+  Monitor,
+  Connection,
   Upload,
 } from '@element-plus/icons-vue'
+import Codemirror from 'codemirror-editor-vue3'
+import { oneDark } from '@codemirror/theme-one-dark'
+import { StreamLanguage } from '@codemirror/language'
+import { toml } from '@codemirror/legacy-modes/mode/toml'
+import { yaml } from '@codemirror/legacy-modes/mode/yaml'
+import { properties } from '@codemirror/legacy-modes/mode/properties'
+import { json } from '@codemirror/legacy-modes/mode/javascript'
 
-defineOptions({
-  name: 'ProfilesPage',
-})
+const extensions = [
+  oneDark,
+  StreamLanguage.define(toml),
+  StreamLanguage.define(yaml),
+  StreamLanguage.define(properties),
+  StreamLanguage.define(json),
+]
 
 interface Profile {
   name: string
@@ -217,10 +230,6 @@ const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const currentProfile = ref({ name: '', content: '' })
 const fileInput = ref<HTMLInputElement | null>(null)
-
-const formatDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleString()
-}
 
 const ensureUniqueName = (baseName: string) => {
   const existingNames = new Set(profiles.value.map((profile) => profile.name))
@@ -295,7 +304,6 @@ const handleFileImport = (event: Event) => {
     reader.onload = (e) => {
       if (e.target?.result) {
         currentProfile.value.content = e.target.result as string
-        // If creating and name is empty, try to guess from filename
         if (dialogMode.value === 'create' && !currentProfile.value.name) {
           const name = file.name.split('.')[0]
           currentProfile.value.name = ensureUniqueName(name)
@@ -332,11 +340,7 @@ const saveProfile = async () => {
       })
     }
 
-    const res = await fetch(url, {
-      method,
-      headers,
-      body,
-    })
+    const res = await fetch(url, { method, headers, body })
 
     if (res.ok) {
       ElMessage.success('Profile saved successfully')
@@ -354,7 +358,7 @@ const saveProfile = async () => {
 const deleteProfile = (name: string) => {
   ElMessageBox.confirm(
     `Are you sure you want to delete profile "${name}"?`,
-    'Warning',
+    'Delete Profile',
     {
       confirmButtonText: 'Delete',
       cancelButtonText: 'Cancel',
@@ -410,213 +414,263 @@ const deactivateProfile = async (name: string) => {
   }
 }
 
-onMounted(() => {
+onActivated(() => {
   fetchProfiles()
 })
 </script>
 
 <style scoped>
 .profiles-container {
-  /* No default background/padding needed as it's handled by app shell */
-}
-
-.header-actions {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 32px;
+  flex-direction: column;
+  gap: 24px;
 }
 
-.title-section h2 {
-  margin: 0;
-  font-size: 28px;
-  color: var(--el-text-color-primary);
-  font-weight: 700;
-}
-
-.subtitle {
-  color: var(--el-text-color-secondary);
-  font-size: 14px;
-  margin-top: 4px;
-  display: block;
+.actions-bar {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .create-btn {
+  border-radius: 12px;
   font-weight: 600;
-  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
 }
 
 .profiles-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 24px;
 }
 
 .profile-card {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 16px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
+  background: var(--el-bg-color);
+  border-radius: 20px;
+  border: 1px solid var(--el-border-color-lighter);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
 }
 
 .profile-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 16px 32px -12px rgba(0, 0, 0, 0.1);
+}
+
+.profile-card.is-active {
   border-color: var(--el-color-primary-light-5);
 }
 
-.active-profile {
-  border-color: var(--el-color-success-light-5);
-  background: linear-gradient(
-    to bottom right,
-    var(--el-bg-color),
-    var(--el-color-success-light-9)
-  );
+.card-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: transparent;
+  transition: background 0.3s ease;
 }
 
-.active-profile:hover {
-  box-shadow: 0 12px 24px -10px rgba(103, 194, 58, 0.15);
+.is-active .card-glow {
+  background: var(--gradient-primary);
 }
 
-.card-header {
+.card-content {
+  padding: 24px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
 }
 
-.header-left {
+.card-top {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
-.icon-wrapper {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+.profile-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-secondary);
-  font-size: 20px;
+  font-size: 24px;
 }
 
-.active-profile .icon-wrapper {
-  background: var(--el-color-success-light-8);
-  color: var(--el-color-success);
+.is-active .profile-icon {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.profile-header {
+  flex: 1;
 }
 
 .profile-name {
-  font-weight: 600;
-  font-size: 16px;
+  margin: 0 0 4px 0;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--el-text-color-primary);
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.status-badge {
+.profile-meta {
+  display: flex;
+  gap: 12px;
+}
+
+.server-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--app-text-muted);
+  font-family: var(--font-mono);
+}
+
+.status-indicator {
   font-size: 12px;
+  font-weight: 600;
   padding: 4px 10px;
   border-radius: 20px;
   background: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
-  font-weight: 600;
+  color: var(--el-text-color-disabled);
 }
 
-.status-badge.is-active {
+.status-indicator.active {
   background: var(--el-color-success-light-9);
   color: var(--el-color-success);
 }
 
-.profile-content {
-  flex: 1;
+.card-stats {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 20px;
+  justify-content: space-around;
+  align-items: center;
+  background: var(--el-fill-color-lighter);
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 24px;
 }
 
-.info-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.empty-stats {
+  justify-content: center;
+  color: var(--el-text-color-placeholder);
   font-size: 13px;
+  font-style: italic;
 }
 
-.label {
-  color: var(--el-text-color-secondary);
+.stat-item {
+  text-align: center;
 }
 
-.value {
+.stat-val {
+  font-size: 18px;
+  font-weight: 700;
   color: var(--el-text-color-primary);
-  font-weight: 500;
+  line-height: 1.2;
 }
 
-.server-addr {
-  font-family: var(--font-mono);
-  background: var(--el-fill-color-light);
-  padding: 2px 6px;
-  border-radius: 4px;
+.stat-val.status-color {
+  color: var(--el-color-danger);
+}
+.stat-val.status-color.connected {
+  color: var(--el-color-success);
 }
 
-.status-value {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.stat-lbl {
+  font-size: 11px;
+  color: var(--app-text-muted);
+  text-transform: uppercase;
+  margin-top: 4px;
 }
 
-.connection-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--el-color-danger);
-}
-
-.connection-dot.connected {
-  background: var(--el-color-success);
-  box-shadow: 0 0 0 2px var(--el-color-success-light-8);
-}
-
-.proxy-count {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
+.stat-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--el-border-color-lighter);
 }
 
 .card-actions {
-  padding-top: 16px;
-  border-top: 1px solid var(--el-border-color-lighter);
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  margin-top: auto;
+  align-items: center;
+}
+
+.action-group {
+  display: flex;
   gap: 8px;
 }
 
-/* Editor Dialog */
-.editor-toolbar {
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: none;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  transition: all 0.2s;
+}
+
+.icon-btn:hover {
+  background: var(--el-fill-color-dark);
+  color: var(--el-text-color-primary);
+  transform: translateY(-2px);
+}
+
+.icon-btn.success {
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
+}
+.icon-btn.success:hover {
+  background: var(--el-color-success);
+  color: white;
+}
+
+.icon-btn.warning {
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
+}
+.icon-btn.warning:hover {
+  background: var(--el-color-warning);
+  color: white;
+}
+
+.icon-btn.danger:hover {
+  background: var(--el-color-danger);
+  color: white;
+}
+
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Dialog Styles */
+.editor-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  width: 100%;
 }
 
-.editor-hint {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+.editor-container {
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
-.code-editor :deep(.el-textarea__inner) {
-  font-family: var(--font-mono);
-  background-color: var(--el-fill-color-dark);
-  color: var(--el-text-color-primary);
-  line-height: 1.6;
-  font-size: 13px;
+.custom-dialog :deep(.el-dialog__body) {
+  padding-top: 10px;
 }
 </style>

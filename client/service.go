@@ -215,11 +215,12 @@ func (svr *Service) Run(ctx context.Context) error {
 	}
 
 	if svr.vnetController != nil {
-		if err := svr.vnetController.Init(); err != nil {
-			log.Errorf("init virtual network controller error: %v", err)
-			return err
-		}
 		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Errorf("virtual network controller panic recovered: %v", r)
+				}
+			}()
 			log.Infof("virtual network controller start...")
 			if err := svr.vnetController.Run(); err != nil {
 				log.Warnf("virtual network controller exit with error: %v", err)
@@ -229,6 +230,11 @@ func (svr *Service) Run(ctx context.Context) error {
 
 	if svr.webServer != nil {
 		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Errorf("admin server panic recovered: %v", r)
+				}
+			}()
 			log.Infof("admin server listen on %s", svr.webServer.Address())
 			if err := svr.webServer.Run(); err != nil {
 				log.Warnf("admin server exit with error: %v", err)
@@ -239,6 +245,11 @@ func (svr *Service) Run(ctx context.Context) error {
 	// Auto-start profiles for the root service (non-embedded)
 	if svr.configFilePath != "embedded" {
 		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Errorf("auto-start profiles panic recovered: %v", r)
+				}
+			}()
 			time.Sleep(100 * time.Millisecond)
 			_ = svr.AutoStartProfiles(svr.unsafeFeatures)
 		}()
@@ -280,13 +291,16 @@ func (svr *Service) keepControllerWorking() {
 	// The maximum interval is 20 seconds.
 	wait.BackoffUntil(func() (bool, error) {
 		// loopLoginUntilSuccess is another layer of loop that will continuously attempt to
-		// login to the server until successful.
+		// login to server until successful.
 		svr.loopLoginUntilSuccess(20*time.Second, false)
+		svr.ctlMu.RLock()
 		if svr.ctl != nil {
+			svr.ctlMu.RUnlock()
 			<-svr.ctl.Done()
 			return false, errors.New("control is closed and try another loop")
 		}
-		// If the control is nil, it means that the login failed and the service is also closed.
+		svr.ctlMu.RUnlock()
+		// If control is nil, it means that login failed and service is also closed.
 		return false, nil
 	}, wait.NewFastBackoffManager(
 		wait.FastBackoffOptions{
@@ -460,12 +474,12 @@ func (svr *Service) UpdateCommonConfig(cfg *v1.ClientCommonConfig) error {
 	case svr.loginSignal <- struct{}{}:
 	default:
 		// Already running, force reconnect by closing current control
-		svr.ctlMu.RLock()
+		svr.ctlMu.Lock()
 		ctl := svr.ctl
-		svr.ctlMu.RUnlock()
 		if ctl != nil {
 			ctl.Close()
 		}
+		svr.ctlMu.Unlock()
 	}
 	return nil
 }

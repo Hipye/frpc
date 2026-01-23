@@ -61,7 +61,18 @@ golangci-lint run  # or: golangci-lint run --new-from-rev=HEAD~1
 # Run specific linters
 go vet ./...
 golangci-lint run ./client/...
+
+# Run linters with specific exclusions
+# Test files and generated files have custom linter exclusions
+# See .golangci.yml for full configuration
 ```
+
+### Linting Configuration
+- **Line length limit**: 160 characters (enforced by lll linter)
+- **Import organization**: Three groups enforced by gci (standard, default, prefix)
+- **Enabled linters**: asciicheck, copyloopvar, errcheck, gocritic, gosec, govet, ineffassign, lll, makezero, misspell, prealloc, predeclared, revive, staticcheck, unconvert, unparam, unused
+- **Formatters**: gci, gofumpt, goimports
+- **Exclusions**: Test files (`*_test.go`), generated files, and specific patterns have relaxed linting rules
 
 ## Code Style Guidelines
 
@@ -311,7 +322,8 @@ Current alpha: `VirtualNet` - IP-level routing via TUN interface
 - Framework: `test/e2e/framework/`
 - Suites: `test/e2e/suites.go`
 - Mock servers: `test/mock/`
-- Uses Ginkgo v2 and Gomega
+- Uses Ginkgo v2 and Gomega matchers
+- Run with debug: `DEBUG=true LOG_LEVEL=trace ./hack/run-e2e.sh`
 
 ### Important Dependencies
 - `github.com/fatedier/golib`: Shared utilities

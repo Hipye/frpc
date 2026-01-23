@@ -31,18 +31,17 @@
           <el-icon><Document /></el-icon>
           <span>frpc.toml</span>
         </div>
-        <div class="editor-meta">
-          Supported: TOML, INI, JSON, YAML
-        </div>
+        <div class="editor-meta">Supported: TOML, INI, JSON, YAML</div>
       </div>
-      <el-input
+      <codemirror
         v-model="textarea"
-        type="textarea"
-        :autosize="{ minRows: 20, maxRows: 40 }"
         placeholder="Configuration content cannot be empty..."
-        class="config-editor"
-        spellcheck="false"
-      ></el-input>
+        :style="{ height: '400px' }"
+        :autofocus="true"
+        :indent-with-tab="true"
+        :tab-size="2"
+        :extensions="extensions"
+      />
     </div>
   </div>
 </template>
@@ -51,6 +50,21 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Upload, Check, Document } from '@element-plus/icons-vue'
+import Codemirror from 'codemirror-editor-vue3'
+import { oneDark } from '@codemirror/theme-one-dark'
+import { StreamLanguage } from '@codemirror/language'
+import { toml } from '@codemirror/legacy-modes/mode/toml'
+import { yaml } from '@codemirror/legacy-modes/mode/yaml'
+import { properties } from '@codemirror/legacy-modes/mode/properties'
+import { json } from '@codemirror/legacy-modes/mode/javascript'
+
+const extensions = [
+  oneDark,
+  StreamLanguage.define(toml),
+  StreamLanguage.define(yaml),
+  StreamLanguage.define(properties),
+  StreamLanguage.define(json),
+]
 
 let textarea = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -132,7 +146,7 @@ fetchData()
 .configure-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 32px;
 }
 
 .page-header {
@@ -140,20 +154,20 @@ fetchData()
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 20px;
 }
 
 .page-title h2 {
-  margin: 0;
-  font-size: 24px;
+  font-size: 28px;
+  font-weight: 700;
   color: var(--el-text-color-primary);
+  letter-spacing: -0.5px;
 }
 
 .subtitle {
-  color: var(--el-text-color-secondary);
+  color: var(--app-text-muted);
   font-size: 14px;
   margin-top: 4px;
-  display: block;
 }
 
 .page-actions {
@@ -164,16 +178,22 @@ fetchData()
 .editor-wrapper {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--glass-shadow);
+  transition: all 0.3s ease;
+}
+
+.editor-wrapper:hover {
+  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.1);
+  border-color: var(--el-color-primary-light-7);
 }
 
 .editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 20px;
+  padding: 16px 24px;
   background: var(--el-fill-color-light);
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
@@ -181,29 +201,20 @@ fetchData()
 .file-info {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--el-text-color-primary);
-  font-weight: 600;
+  font-weight: 700;
   font-family: var(--font-mono);
 }
 
 .editor-meta {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--app-text-muted);
+  font-weight: 500;
 }
 
-.config-editor :deep(.el-textarea__inner) {
-  font-family: 'JetBrains Mono', 'Fira Code', 'Monaco', monospace;
+:deep(.cm-editor) {
   font-size: 14px;
-  line-height: 1.6;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
-  border: none;
-  padding: 20px;
-  border-radius: 0;
-}
-
-.config-editor :deep(.el-textarea__inner:focus) {
-  box-shadow: none;
+  font-family: var(--font-mono);
 }
 </style>

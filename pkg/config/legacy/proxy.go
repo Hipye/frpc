@@ -63,7 +63,10 @@ func NewConfByType(proxyType ProxyType) ProxyConf {
 	if !ok {
 		return nil
 	}
-	cfg := reflect.New(v).Interface().(ProxyConf)
+	cfg, ok := reflect.New(v).Interface().(ProxyConf)
+	if !ok {
+		return nil
+	}
 	return cfg
 }
 

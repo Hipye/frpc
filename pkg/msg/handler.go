@@ -56,7 +56,7 @@ func (d *Dispatcher) sendLoop() {
 		case <-d.doneCh:
 			return
 		case m := <-d.sendCh:
-			_ = WriteMsg(d.rw, m)
+			WriteMsg(d.rw, m) // discard error - doneCh close will trigger shutdown
 		}
 	}
 }

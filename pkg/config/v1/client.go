@@ -15,6 +15,8 @@
 package v1
 
 import (
+	"fmt"
+	"net"
 	"os"
 
 	"github.com/samber/lo"
@@ -83,6 +85,10 @@ func (c *ClientCommonConfig) Complete() error {
 	c.LoginFailExit = util.EmptyOr(c.LoginFailExit, lo.ToPtr(true))
 	c.NatHoleSTUNServer = util.EmptyOr(c.NatHoleSTUNServer, "stun.easyvoip.com:3478")
 
+	if err := c.validate(); err != nil {
+		return err
+	}
+
 	if err := c.Auth.Complete(); err != nil {
 		return err
 	}
@@ -91,6 +97,21 @@ func (c *ClientCommonConfig) Complete() error {
 	c.WebServer.Complete()
 
 	c.UDPPacketSize = util.EmptyOr(c.UDPPacketSize, 1500)
+	return nil
+}
+
+func (c *ClientCommonConfig) validate() error {
+	if c.ServerPort < 1 || c.ServerPort > 65535 {
+		return fmt.Errorf("ServerPort must be between 1 and 65535, got %d", c.ServerPort)
+	}
+	if c.ServerAddr == "" {
+		return fmt.Errorf("ServerAddr cannot be empty")
+	}
+	if net.ParseIP(c.ServerAddr) == nil && c.ServerAddr != "localhost" {
+		if _, _, err := net.SplitHostPort(c.ServerAddr + ":0"); err != nil {
+			return fmt.Errorf("invalid ServerAddr: %s", c.ServerAddr)
+		}
+	}
 	return nil
 }
 

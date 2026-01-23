@@ -76,7 +76,9 @@ var rootCmd = &cobra.Command{
 		// If cfgDir is not empty, run multiple frpc service for each config file in cfgDir.
 		// Note that it's only designed for testing. It's not guaranteed to be stable.
 		if cfgDir != "" {
-			_ = runMultipleClients(cfgDir, unsafeFeatures)
+			if err := runMultipleClients(cfgDir, unsafeFeatures); err != nil {
+				fmt.Printf("run multiple clients error: %v\n", err)
+			}
 			return nil
 		}
 

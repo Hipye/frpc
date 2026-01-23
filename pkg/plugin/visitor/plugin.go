@@ -44,11 +44,12 @@ var creators = make(map[string]CreatorFn)
 
 type CreatorFn func(pluginCtx PluginContext, options v1.VisitorPluginOptions) (Plugin, error)
 
-func Register(name string, fn CreatorFn) {
+func Register(name string, fn CreatorFn) error {
 	if _, exist := creators[name]; exist {
-		panic(fmt.Sprintf("plugin [%s] is already registered", name))
+		return fmt.Errorf("plugin [%s] is already registered", name)
 	}
 	creators[name] = fn
+	return nil
 }
 
 func Create(pluginName string, pluginCtx PluginContext, options v1.VisitorPluginOptions) (p Plugin, err error) {

@@ -135,7 +135,10 @@ func NewVisitorConfigurerByType(t VisitorType) VisitorConfigurer {
 	if !ok {
 		return nil
 	}
-	vc := reflect.New(v).Interface().(VisitorConfigurer)
+	vc, ok := reflect.New(v).Interface().(VisitorConfigurer)
+	if !ok {
+		return nil
+	}
 	vc.GetBaseConfig().Type = string(t)
 	return vc
 }
