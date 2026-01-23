@@ -76,9 +76,16 @@ func NewProfileManager(configFilePath string) (*ProfileManager, error) {
 		return nil, fmt.Errorf("failed to create profiles directory: %v", err)
 	}
 
-	return &ProfileManager{
+	pm := &ProfileManager{
 		profilesDir: profilesDir,
-	}, nil
+		stateFile:   filepath.Join(profilesDir, ".state"),
+	}
+
+	if err := pm.loadActiveState(); err != nil {
+		log.Warnf("failed to load active profiles state: %v", err)
+	}
+
+	return pm, nil
 }
 
 // GetProfilesDir returns the profiles directory path
@@ -86,13 +93,37 @@ func (pm *ProfileManager) GetProfilesDir() string {
 	return pm.profilesDir
 }
 
-// SetActiveProfile sets the currently active profile name
+// SetActiveProfile sets the currently active profile name and saves state
 func (pm *ProfileManager) SetActiveProfile(name string) {
 	if pm.activeProfileNames == nil {
 		pm.activeProfileNames = make(map[string]struct{})
 	}
 	pm.activeProfileName = name
 	pm.activeProfileNames[name] = struct{}{}
+
+	if err := pm.saveActiveState(); err != nil {
+		log.Warnf("failed to save active profiles state: %v", err)
+	}
+}
+
+// RemoveActiveProfile removes a profile from active state and saves state
+func (pm *ProfileManager) RemoveActiveProfile(name string) {
+	if pm.activeProfileNames == nil {
+		return
+	}
+	delete(pm.activeProfileNames, name)
+	if pm.activeProfileName == name {
+		pm.activeProfileName = ""
+		// Pick another one if available
+		for n := range pm.activeProfileNames {
+			pm.activeProfileName = n
+			break
+		}
+	}
+
+	if err := pm.saveActiveState(); err != nil {
+		log.Warnf("failed to save active profiles state: %v", err)
+	}
 }
 
 // GetActiveProfile returns the currently active profile name
@@ -122,9 +153,12 @@ func (pm *ProfileManager) ListProfiles() ([]ProfileInfo, error) {
 		}
 
 		name := entry.Name()
-		// Only include config files (toml, yaml, yml, json)
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		// Only include config files (toml, yaml, yml, json, ini)
 		ext := strings.ToLower(filepath.Ext(name))
-		if ext != ".toml" && ext != ".yaml" && ext != ".yml" && ext != ".json" {
+		if ext != ".toml" && ext != ".yaml" && ext != ".yml" && ext != ".json" && ext != ".ini" {
 			continue
 		}
 
@@ -187,6 +221,11 @@ func (pm *ProfileManager) GetProfile(name string) (string, error) {
 	return string(content), nil
 }
 
+// GetProfilePath returns the actual file path for a profile name
+func (pm *ProfileManager) GetProfilePath(name string) string {
+	return pm.getProfilePath(name)
+}
+
 func (pm *ProfileManager) CreateProfile(name, content string) error {
 	if name == "" {
 		return fmt.Errorf("profile name cannot be empty")
@@ -227,10 +266,6 @@ func (pm *ProfileManager) DeleteProfile(name string) error {
 		return fmt.Errorf("profile name cannot be empty")
 	}
 
-	if pm.IsActiveProfile(name) {
-		return fmt.Errorf("cannot delete active profile")
-	}
-
 	filePath := pm.getProfilePath(name)
 
 	if err := os.Remove(filePath); err != nil {
@@ -239,6 +274,9 @@ func (pm *ProfileManager) DeleteProfile(name string) error {
 		}
 		return fmt.Errorf("failed to delete profile: %v", err)
 	}
+
+	// Ensure it's removed from active state if it was there
+	pm.RemoveActiveProfile(name)
 
 	return nil
 }
@@ -262,7 +300,7 @@ func (pm *ProfileManager) ExportProfile(name string) ([]byte, string, error) {
 // getProfilePath finds the actual file path for a profile name
 func (pm *ProfileManager) getProfilePath(name string) string {
 	// Try different extensions
-	extensions := []string{".toml", ".yaml", ".yml", ".json"}
+	extensions := []string{".toml", ".yaml", ".yml", ".json", ".ini"}
 	for _, ext := range extensions {
 		fileName := fmt.Sprintf("profile_%s%s", name, ext)
 		filePath := filepath.Join(pm.profilesDir, fileName)
@@ -276,7 +314,7 @@ func (pm *ProfileManager) getProfilePath(name string) string {
 }
 
 func (pm *ProfileManager) profileExists(name string) bool {
-	extensions := []string{".toml", ".yaml", ".yml", ".json"}
+	extensions := []string{".toml", ".yaml", ".yml", ".json", ".ini"}
 	for _, ext := range extensions {
 		fileName := fmt.Sprintf("profile_%s%s", name, ext)
 		filePath := filepath.Join(pm.profilesDir, fileName)

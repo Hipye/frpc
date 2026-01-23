@@ -56,7 +56,7 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&strictConfigMode, "strict_config", "", true, "strict config parsing mode, unknown fields will cause an errors")
 	rootCmd.PersistentFlags().BoolVarP(&noConfig, "no-config", "", false, "start without config file (web dashboard only)")
 	rootCmd.PersistentFlags().StringVarP(&profileName, "profile", "p", "", "start with a specific profile from profiles directory")
-	rootCmd.PersistentFlags().BoolVarP(&autoStartProfiles, "auto-start-profiles", "", false, "automatically start all profiles from profiles directory on startup")
+	rootCmd.PersistentFlags().BoolVarP(&autoStartProfiles, "auto-start-profiles", "", true, "automatically start profiles from profiles directory on startup")
 
 	rootCmd.PersistentFlags().StringSliceVarP(&allowUnsafe, "allow-unsafe", "", []string{},
 		fmt.Sprintf("allowed unsafe features, one or more of: %s", strings.Join(security.ClientUnsafeFeatures, ", ")))
@@ -171,11 +171,8 @@ func runClientWithContext(ctx context.Context, cfgFilePath string, unsafeFeature
 	}
 
 	// Handle config-free mode or auto-start profiles
-	// Auto-start profiles by default when no config file and no specific profile selected
-	shouldAutoStartProfiles := (noConfig || autoStartProfiles) && profileName == ""
-
-	if shouldAutoStartProfiles {
-		return startConfigFreeOrAutoStartMode(unsafeFeatures, true)
+	if noConfig {
+		return startConfigFreeOrAutoStartMode(unsafeFeatures, autoStartProfiles)
 	}
 
 	// Check if config file exists
@@ -183,7 +180,7 @@ func runClientWithContext(ctx context.Context, cfgFilePath string, unsafeFeature
 		fmt.Printf("Config file '%s' not found\n", cfgFilePath)
 		fmt.Println("Starting in config-free mode (web dashboard only)")
 		fmt.Println("Access to web dashboard to import or create configuration profiles")
-		return startConfigFreeOrAutoStartMode(unsafeFeatures, false)
+		return startConfigFreeOrAutoStartMode(unsafeFeatures, autoStartProfiles)
 	}
 
 	cfg, proxyCfgs, visitorCfgs, isLegacyFormat, err := config.LoadClientConfig(cfgFilePath, strictConfigMode)
@@ -343,20 +340,10 @@ func startConfigFreeOrAutoStartMode(unsafeFeatures *security.UnsafeFeatures, aut
 		cancel()
 	}()
 
-	// Run web server only - we'll modify this to skip the frps connection
-	// For now, let it try to connect but it won't affect the web dashboard
+	// Run the service
 	if err := svr.Run(ctx); err != nil {
 		return err
 	}
 
-	// Auto-start profiles if requested
-	if autoStart {
-		if err := svr.AutoStartProfiles(unsafeFeatures); err != nil {
-			log.Warnf("failed to auto-start profiles: %v", err)
-		}
-	}
-
-	// Keep the service running until context is cancelled
-	<-ctx.Done()
 	return nil
 }

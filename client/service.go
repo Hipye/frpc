@@ -21,6 +21,7 @@ import (
 	"net"
 	"os"
 	"runtime"
+	"sort"
 	"sync"
 	"time"
 
@@ -232,6 +233,14 @@ func (svr *Service) Run(ctx context.Context) error {
 			if err := svr.webServer.Run(); err != nil {
 				log.Warnf("admin server exit with error: %v", err)
 			}
+		}()
+	}
+
+	// Auto-start profiles for the root service (non-embedded)
+	if svr.configFilePath != "embedded" {
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			_ = svr.AutoStartProfiles(svr.unsafeFeatures)
 		}()
 	}
 
@@ -563,6 +572,15 @@ func (svr *Service) ensureChildService(profileName string, common *v1.ClientComm
 	return child, false, nil
 }
 
+func (svr *Service) stopChildService(profileName string) {
+	svr.childServicesMu.Lock()
+	if child, ok := svr.childServices[profileName]; ok {
+		child.Close()
+		delete(svr.childServices, profileName)
+	}
+	svr.childServicesMu.Unlock()
+}
+
 type StatusExporter interface {
 	GetProxyStatus(name string) (*proxy.WorkingStatus, bool)
 }
@@ -586,78 +604,71 @@ func (svr *Service) AutoStartProfiles(unsafeFeatures *security.UnsafeFeatures) e
 		return fmt.Errorf("failed to list profiles: %v", err)
 	}
 
-	if len(profiles) == 0 {
-		log.Infof("No profiles found in profiles directory")
+	activeProfileNames := svr.profileManager.GetActiveProfiles()
+	if len(activeProfileNames) == 0 && len(profiles) > 0 {
+		// If no state file or no active profiles, default to starting all existing ones
+		for _, p := range profiles {
+			activeProfileNames = append(activeProfileNames, p.Name)
+		}
+	}
+
+	if len(activeProfileNames) == 0 {
+		log.Infof("No active profiles to start")
 		return nil
 	}
 
-	log.Infof("Found %d profile(s) in profiles directory, auto-starting...", len(profiles))
+	// Filter and sort for deterministic loading order
+	sort.Strings(activeProfileNames)
+
+	log.Infof("Found %d profile(s) to auto-start: %v", len(activeProfileNames), activeProfileNames)
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var successCount int
 	var errorCount int
 
-	for _, profile := range profiles {
+	for _, name := range activeProfileNames {
 		wg.Add(1)
-		go func(p ProfileInfo) {
+		go func(pName string) {
 			defer wg.Done()
 
-			content, err := svr.profileManager.GetProfile(p.Name)
+			profilePath := svr.profileManager.GetProfilePath(pName)
+			cliCfg, proxyCfgs, visitorCfgs, isLegacyFormat, err := config.LoadClientConfig(profilePath, false)
 			if err != nil {
 				mu.Lock()
 				errorCount++
 				mu.Unlock()
-				log.Warnf("failed to load profile '%s': %v", p.Name, err)
+				log.Warnf("failed to parse profile '%s': %v", pName, err)
 				return
 			}
 
-			var cfg v1.ClientConfig
-			if err := config.LoadConfigure([]byte(content), &cfg, false); err != nil {
+			if isLegacyFormat {
+				log.Infof("profile '%s' is using legacy INI format", pName)
+			}
+
+			if _, err := validation.ValidateAllClientConfig(cliCfg, proxyCfgs, visitorCfgs, unsafeFeatures); err != nil {
 				mu.Lock()
 				errorCount++
 				mu.Unlock()
-				log.Warnf("failed to parse profile '%s': %v", p.Name, err)
+				log.Warnf("failed to validate profile '%s': %v", pName, err)
 				return
 			}
 
-			cfg.ClientCommonConfig.Complete()
-
-			proxyCfgs := make([]v1.ProxyConfigurer, 0, len(cfg.Proxies))
-			for idx := range cfg.Proxies {
-				cfg.Proxies[idx].ProxyConfigurer.Complete(cfg.ClientCommonConfig.User)
-				proxyCfgs = append(proxyCfgs, cfg.Proxies[idx].ProxyConfigurer)
-			}
-
-			visitorCfgs := make([]v1.VisitorConfigurer, 0, len(cfg.Visitors))
-			for idx := range cfg.Visitors {
-				cfg.Visitors[idx].VisitorConfigurer.Complete(&cfg.ClientCommonConfig)
-				visitorCfgs = append(visitorCfgs, cfg.Visitors[idx].VisitorConfigurer)
-			}
-
-			if _, err := validation.ValidateAllClientConfig(&cfg.ClientCommonConfig, proxyCfgs, visitorCfgs, unsafeFeatures); err != nil {
-				mu.Lock()
-				errorCount++
-				mu.Unlock()
-				log.Warnf("failed to validate profile '%s': %v", p.Name, err)
-				return
-			}
-
-			child, exists, err := svr.ensureChildService(p.Name, &cfg.ClientCommonConfig)
+			child, exists, err := svr.ensureChildService(pName, cliCfg)
 			if err != nil {
 				mu.Lock()
 				errorCount++
 				mu.Unlock()
-				log.Warnf("failed to start child service for profile '%s': %v", p.Name, err)
+				log.Warnf("failed to start child service for profile '%s': %v", pName, err)
 				return
 			}
 
 			if exists {
-				if err := child.UpdateCommonConfig(&cfg.ClientCommonConfig); err != nil {
+				if err := child.UpdateCommonConfig(cliCfg); err != nil {
 					mu.Lock()
 					errorCount++
 					mu.Unlock()
-					log.Warnf("failed to update config for profile '%s': %v", p.Name, err)
+					log.Warnf("failed to update config for profile '%s': %v", pName, err)
 					return
 				}
 			}
@@ -666,16 +677,16 @@ func (svr *Service) AutoStartProfiles(unsafeFeatures *security.UnsafeFeatures) e
 				mu.Lock()
 				errorCount++
 				mu.Unlock()
-				log.Warnf("failed to activate profile '%s': %v", p.Name, err)
+				log.Warnf("failed to activate profile '%s': %v", pName, err)
 				return
 			}
 
-			svr.profileManager.SetActiveProfile(p.Name)
+			svr.profileManager.SetActiveProfile(pName)
 			mu.Lock()
 			successCount++
 			mu.Unlock()
-			log.Infof("successfully started profile '%s' (server: %s:%d)", p.Name, p.ServerAddr, p.ServerPort)
-		}(profile)
+			log.Infof("successfully started profile '%s'", pName)
+		}(name)
 	}
 
 	wg.Wait()

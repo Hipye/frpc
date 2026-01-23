@@ -70,6 +70,7 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	subRouter.HandleFunc("/api/profiles/{name}", svr.apiDeleteProfile).Methods("DELETE")
 	subRouter.HandleFunc("/api/profiles/{name}/export", svr.apiExportProfile).Methods("GET")
 	subRouter.HandleFunc("/api/profiles/{name}/activate", svr.apiActivateProfile).Methods("POST")
+	subRouter.HandleFunc("/api/profiles/{name}/deactivate", svr.apiDeactivateProfile).Methods("POST")
 
 	// view
 	subRouter.Handle("/favicon.ico", http.FileServer(helper.AssetsFS)).Methods("GET")
@@ -482,6 +483,10 @@ func (svr *Service) apiDeleteProfile(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	name := vars["name"]
 
+	// Stop the service if it's active
+	svr.stopChildService(name)
+	svr.profileManager.RemoveActiveProfile(name)
+
 	if err := svr.profileManager.DeleteProfile(name); err != nil {
 		res.Code = 400
 		res.Msg = err.Error()
@@ -558,7 +563,7 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 			log.Warnf("activate profile failed: %s", res.Msg)
 			return
 		}
-		
+
 		// Parse proxies
 		legacyProxies, legacyVisitors, errProxy := legacy.LoadAllProxyConfsFromIni(legacyCommon.User, []byte(content), legacyCommon.Start)
 		if errProxy != nil {
@@ -645,6 +650,35 @@ func (svr *Service) apiActivateProfile(w http.ResponseWriter, r *http.Request) {
 
 	res.Msg = "profile activated successfully"
 	log.Infof("profile '%s' activated successfully", name)
+}
+
+// POST /api/profiles/{name}/deactivate
+func (svr *Service) apiDeactivateProfile(w http.ResponseWriter, r *http.Request) {
+	res := GeneralResponse{Code: 200}
+
+	log.Infof("http post request [/api/profiles/{name}/deactivate]")
+	defer func() {
+		log.Infof("http post response [/api/profiles/{name}/deactivate], code [%d]", res.Code)
+		w.WriteHeader(res.Code)
+		if len(res.Msg) > 0 {
+			_, _ = w.Write([]byte(res.Msg))
+		}
+	}()
+
+	if svr.profileManager == nil {
+		res.Code = 503
+		res.Msg = "profile manager not available"
+		return
+	}
+
+	vars := mux.Vars(r)
+	name := vars["name"]
+
+	svr.stopChildService(name)
+	svr.profileManager.RemoveActiveProfile(name)
+
+	res.Msg = "profile deactivated successfully"
+	log.Infof("profile '%s' deactivated successfully", name)
 }
 
 // POST /api/profiles/batch
