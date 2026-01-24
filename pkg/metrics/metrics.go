@@ -15,10 +15,15 @@
 package metrics
 
 import (
-	"github.com/fatedier/frp/pkg/metrics/aggregate"
+	"fmt"
 )
 
-var (
-	EnableMem        = aggregate.EnableMem
-	EnablePrometheus = aggregate.EnablePrometheus
-)
+// EnableMem enables in-memory metrics collection
+func EnableMem(addr string) error {
+	return fmt.Errorf("in-memory metrics feature is disabled in this version")
+}
+
+// EnablePrometheus enables Prometheus metrics collection
+func EnablePrometheus(addr string) error {
+	return fmt.Errorf("server-side Prometheus metrics feature is disabled in this version")
+}

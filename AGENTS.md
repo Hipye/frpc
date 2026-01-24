@@ -2,6 +2,129 @@
 
 This file provides guidance for AI agents working with the frp codebase.
 
+## Development Environment Setup
+
+### Prerequisites
+
+- Go 1.24.0 or later
+- Git
+- Make
+
+### Essential Tools Installation
+
+```bash
+# Install golangci-lint for static analysis
+go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+
+# Install test coverage tool (usually included with Go)
+go install golang.org/x/tools/cmd/cover@latest
+
+# Install ginkgo for E2E testing
+go install github.com/onsi/ginkgo/v2/ginkgo@latest
+```
+
+### Pre-commit Hook Configuration
+
+Create a pre-commit hook to maintain code quality:
+
+```bash
+# Create .git/hooks/pre-commit
+cat > .git/hooks/pre-commit << 'EOF'
+#!/bin/sh
+set -e
+
+echo "Running code quality checks..."
+make fmt
+make vet
+make test-coverage
+
+if [ $? -ne 0 ]; then
+    echo "Pre-commit checks failed. Please fix the issues before committing."
+    exit 1
+fi
+
+echo "Pre-commit checks passed!"
+EOF
+
+chmod +x .git/hooks/pre-commit
+```
+
+### Test Coverage Checks
+
+```bash
+# Generate coverage report
+go test -coverprofile=coverage.out ./...
+
+# View coverage percentage
+go tool cover -func=coverage.out | grep total
+
+# Generate HTML coverage report
+go tool cover -html=coverage.out -o coverage.html
+
+# Check coverage for specific packages with minimum threshold
+go test -coverprofile=coverage.out ./pkg/transport/
+go tool cover -func=coverage.out | grep total
+```
+
+### Performance Testing
+
+```bash
+# Run benchmarks
+go test -bench=. -benchmem ./pkg/transport/
+
+# Run specific benchmark
+go test -bench=TestTLSEstablishement -benchmem ./pkg/transport/
+```
+
+### Virtual Network Debugging
+
+```bash
+# Enable virtual network debug mode
+FRP_VNET_DEBUG=1 frps -c frps.toml
+
+# Enable trace logging for detailed debugging
+DEBUG=true LOG_LEVEL=trace frps -c frps.toml
+```
+
+## Optimization Best Practices
+
+1. **Connection Management**: Use connection pools to reduce overhead
+2. **Protocol Selection**: Choose QUIC for high-latency networks
+3. **Resource Limiting**: Configure bandwidth limits appropriately
+4. **TLS Optimization**: Enable TLS with proper certificate validation
+5. **Memory Management**: Utilize sync.Pool for buffer reuse
+
+## Performance Tuning Guidelines
+
+### Connection Pooling
+
+```
+transport.poolCount = 5           # Number of connections per proxy
+transport.maxPoolCount = 10       # Maximum pool size on server
+```
+
+### Bandwidth Limiting
+
+```toml
+# Client-side limit
+transport.bandwidthLimit = "1MB"
+transport.bandwidthLimitMode = "client"
+
+# Server-side limit
+transport.maxPoolCount = 5
+```
+
+### TLS Configuration
+
+```toml
+[transport.tls]
+enable = true
+certFile = "server.crt"
+keyFile = "server.key"
+trustedCaFile = "ca.crt"
+force = true  # Require TLS
+```
+
 ## Build, Test, and Quality Commands
 
 ### Build Commands
