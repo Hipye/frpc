@@ -1,6 +1,6 @@
 <template>
   <div class="configure-container">
-    <div class="page-header">
+    <div class="page-header glass-card border-gradient">
       <div class="page-title">
         <h2>Client Configuration</h2>
         <span class="subtitle">Edit and sync your frpc configuration</span>
@@ -25,8 +25,8 @@
       </div>
     </div>
 
-    <div class="editor-wrapper">
-      <div class="editor-header">
+    <div class="editor-wrapper glass-card border-gradient">
+      <div class="editor-header glass-card">
         <div class="file-info">
           <el-icon><Document /></el-icon>
           <span>frpc.toml</span>
@@ -146,75 +146,159 @@ fetchData()
 .configure-container {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 40px;
 }
 
 .page-header {
+  padding: 24px 32px;
+  border-radius: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 24px;
 }
 
 .page-title h2 {
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
+  font-size: 32px;
+  font-weight: 800;
   letter-spacing: -0.5px;
+  margin: 0;
 }
 
 .subtitle {
   color: var(--app-text-muted);
-  font-size: 14px;
-  margin-top: 4px;
+  font-size: 15px;
+  margin-top: 8px;
+  font-weight: 500;
 }
 
 .page-actions {
   display: flex;
-  gap: 12px;
+  gap: 14px;
+}
+
+.page-actions .el-button {
+  border-radius: 12px;
+  font-weight: 600;
+  padding: 12px 24px;
+  transition: all 0.3s var(--ease-spring);
+}
+
+.page-actions .el-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+}
+
+.page-actions .el-button--primary {
+  background: var(--gradient-primary);
+  border: none;
+  color: white;
+  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.4);
+}
+
+.page-actions .el-button--primary:hover {
+  background: var(--gradient-primary);
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.5);
+}
+
+.page-actions .el-button--success {
+  background: var(--gradient-success);
+  border: none;
+  color: white;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4);
+}
+
+.page-actions .el-button--success:hover {
+  background: var(--gradient-success);
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.5);
 }
 
 .editor-wrapper {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 20px;
+  padding: 6px;
+  border-radius: 24px;
   overflow: hidden;
-  box-shadow: var(--glass-shadow);
-  transition: all 0.3s ease;
+  transition: all 0.4s var(--ease-spring);
 }
 
 .editor-wrapper:hover {
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.1);
-  border-color: var(--el-color-primary-light-7);
+  transform: translateY(-4px);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.15);
 }
 
 .editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 24px;
-  background: var(--el-fill-color-light);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: 20px 28px;
+  border-radius: 18px 18px 0 0;
+  background: rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-bottom: none;
+}
+
+html.dark .editor-header {
+  background: rgba(30, 41, 59, 0.5);
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .file-info {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--el-text-color-primary);
-  font-weight: 700;
+  gap: 12px;
+  font-weight: 800;
   font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--app-text-color);
 }
 
 .editor-meta {
   font-size: 12px;
   color: var(--app-text-muted);
-  font-weight: 500;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+html.dark .editor-meta {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.editor-container {
+  border-radius: 0;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.3);
 }
 
 :deep(.cm-editor) {
   font-size: 14px;
   font-family: var(--font-mono);
+}
+
+:deep(.cm-scroller) {
+  overflow: auto;
+}
+
+:deep(.cm-content) {
+  padding: 20px;
+}
+
+:deep(.cm-gutters) {
+  background: rgba(0, 0, 0, 0.2);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+html.dark :deep(.cm-gutters) {
+  background: rgba(0, 0, 0, 0.4);
+  border-right-color: rgba(255, 255, 255, 0.05);
+}
+
+:deep(.cm-gutterElement) {
+  color: var(--app-text-muted);
+  font-size: 12px;
 }
 </style>

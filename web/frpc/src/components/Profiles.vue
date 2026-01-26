@@ -19,7 +19,7 @@
       <div
         v-for="profile in profiles"
         :key="profile.name"
-        class="profile-card"
+        class="profile-card glass-card border-gradient"
         :class="{ 'is-active': profile.isActive }"
       >
         <div class="card-glow"></div>
@@ -32,18 +32,18 @@
             <div class="profile-header">
               <h3 class="profile-name">{{ profile.name }}</h3>
               <div class="profile-meta">
-                <span class="server-tag">
+                <span class="server-tag glass-card">
                   <el-icon><Connection /></el-icon>
                   {{ profile.serverAddr }}:{{ profile.serverPort }}
                 </span>
               </div>
             </div>
-            <div class="status-indicator" :class="{ active: profile.isActive }">
+            <div class="status-indicator glass-card" :class="{ active: profile.isActive }">
               {{ profile.isActive ? 'Active' : 'Idle' }}
             </div>
           </div>
 
-          <div class="card-stats" v-if="profile.isActive">
+          <div class="card-stats glass-card" v-if="profile.isActive">
             <div class="stat-item">
               <div class="stat-val">{{ profile.activeProxies || 0 }}</div>
               <div class="stat-lbl">Running</div>
@@ -64,7 +64,7 @@
               <div class="stat-lbl">Health</div>
             </div>
           </div>
-          <div class="card-stats empty-stats" v-else>
+          <div class="card-stats empty-stats glass-card" v-else>
             <span class="inactive-text">Server configuration idle</span>
           </div>
 
@@ -423,7 +423,7 @@ onActivated(() => {
 .profiles-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 32px;
 }
 
 .actions-bar {
@@ -432,33 +432,42 @@ onActivated(() => {
 }
 
 .create-btn {
-  border-radius: 12px;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  border-radius: 16px;
+  font-weight: 700;
+  padding: 14px 32px;
+  background: var(--gradient-primary);
+  border: none;
+  color: white;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4);
+  transition: all 0.3s var(--ease-spring);
+}
+
+.create-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 32px rgba(102, 126, 234, 0.5);
 }
 
 .profiles-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 28px;
 }
 
 .profile-card {
   position: relative;
-  background: var(--el-bg-color);
-  border-radius: 20px;
-  border: 1px solid var(--el-border-color-lighter);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 24px;
+  padding: 6px;
+  transition: all 0.4s var(--ease-spring);
   overflow: hidden;
 }
 
 .profile-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 16px 32px -12px rgba(0, 0, 0, 0.1);
+  transform: translateY(-6px) scale(1.01);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.15);
 }
 
-.profile-card.is-active {
-  border-color: var(--el-color-primary-light-5);
+.profile-card.is-active:hover {
+  box-shadow: 0 24px 48px rgba(102, 126, 234, 0.3);
 }
 
 .card-glow {
@@ -466,17 +475,18 @@ onActivated(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 4px;
+  height: 6px;
   background: transparent;
-  transition: background 0.3s ease;
+  transition: all 0.3s var(--ease-smooth);
 }
 
 .is-active .card-glow {
   background: var(--gradient-primary);
+  box-shadow: 0 0 24px rgba(102, 126, 234, 0.5);
 }
 
 .card-content {
-  padding: 24px;
+  padding: 28px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -486,25 +496,35 @@ onActivated(() => {
 .card-top {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 18px;
+  margin-bottom: 28px;
 }
 
 .profile-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-secondary);
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 24px;
+  background: rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: var(--app-text-color);
+  transition: all 0.3s var(--ease-smooth);
+}
+
+html.dark .profile-icon {
+  background: rgba(30, 41, 59, 0.5);
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .is-active .profile-icon {
-  background: var(--el-color-primary-light-9);
+  background: rgba(102, 126, 234, 0.2);
+  border-color: rgba(102, 126, 234, 0.4);
   color: var(--el-color-primary);
+  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.3);
 }
 
 .profile-header {
@@ -512,55 +532,78 @@ onActivated(() => {
 }
 
 .profile-name {
-  margin: 0 0 4px 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
+  margin: 0 0 6px 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--app-text-color);
 }
 
 .profile-meta {
   display: flex;
-  gap: 12px;
+  gap: 14px;
 }
 
 .server-tag {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   font-size: 13px;
   color: var(--app-text-muted);
   font-family: var(--font-mono);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.03);
+}
+
+html.dark .server-tag {
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .status-indicator {
   font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 20px;
-  background: var(--el-fill-color);
-  color: var(--el-text-color-disabled);
+  font-weight: 800;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--app-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition: all 0.3s var(--ease-smooth);
+}
+
+html.dark .status-indicator {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .status-indicator.active {
-  background: var(--el-color-success-light-9);
+  background: rgba(16, 185, 129, 0.15);
   color: var(--el-color-success);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
 }
 
 .card-stats {
   display: flex;
   justify-content: space-around;
   align-items: center;
-  background: var(--el-fill-color-lighter);
-  padding: 16px;
-  border-radius: 12px;
-  margin-bottom: 24px;
+  padding: 20px;
+  border-radius: 16px;
+  margin-bottom: 28px;
+  background: rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+html.dark .card-stats {
+  background: rgba(30, 41, 59, 0.4);
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .empty-stats {
   justify-content: center;
-  color: var(--el-text-color-placeholder);
+  color: var(--app-text-muted);
   font-size: 13px;
   font-style: italic;
+  padding: 24px;
 }
 
 .stat-item {
@@ -568,9 +611,9 @@ onActivated(() => {
 }
 
 .stat-val {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--app-text-color);
   line-height: 1.2;
 }
 
@@ -585,13 +628,19 @@ onActivated(() => {
   font-size: 11px;
   color: var(--app-text-muted);
   text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
   margin-top: 4px;
 }
 
 .stat-divider {
   width: 1px;
-  height: 24px;
-  background: var(--el-border-color-lighter);
+  height: 28px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+html.dark .stat-divider {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .card-actions {
@@ -603,46 +652,53 @@ onActivated(() => {
 
 .action-group {
   display: flex;
-  gap: 8px;
+  gap: 10px;
 }
 
 .icon-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   border: none;
-  background: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
+  background: rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(10px);
+  color: var(--app-text-color);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 18px;
-  transition: all 0.2s;
+  transition: all 0.3s var(--ease-spring);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+html.dark .icon-btn {
+  background: rgba(30, 41, 59, 0.5);
 }
 
 .icon-btn:hover {
-  background: var(--el-fill-color-dark);
-  color: var(--el-text-color-primary);
-  transform: translateY(-2px);
+  transform: translateY(-3px) scale(1.05);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
 }
 
 .icon-btn.success {
-  background: var(--el-color-success-light-9);
+  background: rgba(16, 185, 129, 0.2);
   color: var(--el-color-success);
 }
 .icon-btn.success:hover {
   background: var(--el-color-success);
   color: white;
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
 }
 
 .icon-btn.warning {
-  background: var(--el-color-warning-light-9);
+  background: rgba(245, 158, 11, 0.2);
   color: var(--el-color-warning);
 }
 .icon-btn.warning:hover {
   background: var(--el-color-warning);
   color: white;
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.4);
 }
 
 .icon-btn.danger:hover {
@@ -651,7 +707,7 @@ onActivated(() => {
 }
 
 .icon-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
   transform: none;
 }
@@ -665,9 +721,11 @@ onActivated(() => {
 }
 
 .editor-container {
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
+  border-radius: 16px;
   overflow: hidden;
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .custom-dialog :deep(.el-dialog__body) {

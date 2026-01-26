@@ -1,8 +1,8 @@
 <template>
   <div id="app" class="app-shell">
-    <aside class="app-sidebar" :class="{ 'is-open': isSidebarOpen }">
+    <aside class="app-sidebar glass-card" :class="{ 'is-open': isSidebarOpen }">
       <div class="sidebar-header">
-        <div class="brand">
+        <div class="brand glass-card border-gradient">
           <div class="logo">
             <svg
               viewBox="0 0 24 24"
@@ -11,16 +11,22 @@
             >
               <path
                 d="M13 2L3 14H12L11 22L21 10H12L13 2Z"
-                fill="currentColor"
+                fill="url(#logo-gradient)"
                 stroke="currentColor"
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
+              <defs>
+                <linearGradient id="logo-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" style="stop-color:#667eea;stop-opacity:1" />
+                  <stop offset="100%" style="stop-color:#764ba2;stop-opacity:1" />
+                </linearGradient>
+              </defs>
             </svg>
           </div>
           <div class="brand-info">
-            <span class="brand-text">frp client</span>
+            <span class="brand-text text-gradient">frp client</span>
             <span class="brand-version">v0.1.0</span>
           </div>
         </div>
@@ -34,15 +40,15 @@
           @select="handleSelect"
         >
           <div class="menu-label">MENU</div>
-          <el-menu-item index="/">
+          <el-menu-item index="/" class="glass-menu-item">
             <el-icon><Odometer /></el-icon>
             <span>Overview</span>
           </el-menu-item>
-          <el-menu-item index="/profiles">
+          <el-menu-item index="/profiles" class="glass-menu-item">
             <el-icon><Files /></el-icon>
             <span>Profiles</span>
           </el-menu-item>
-          <el-menu-item index="/configure">
+          <el-menu-item index="/configure" class="glass-menu-item">
             <el-icon><Setting /></el-icon>
             <span>Configure</span>
           </el-menu-item>
@@ -50,7 +56,7 @@
           <div class="menu-spacer"></div>
 
           <div class="menu-label">EXTERNAL</div>
-          <el-menu-item index="github">
+          <el-menu-item index="github" class="glass-menu-item">
             <el-icon><Link /></el-icon>
             <span>GitHub</span>
           </el-menu-item>
@@ -58,7 +64,7 @@
       </div>
 
       <div class="sidebar-footer">
-        <div class="theme-card" @click="toggleDark()">
+        <div class="theme-card glass-card border-gradient" @click="toggleDark()">
           <div class="theme-icon">
             <el-icon v-if="isDark"><Moon /></el-icon>
             <el-icon v-else><Sunny /></el-icon>
@@ -79,16 +85,15 @@
         v-if="isSidebarOpen"
         @click="isSidebarOpen = false"
       ></div>
-      <header class="app-header">
+      <header class="app-header glass-card">
         <div class="header-left">
-          <el-button class="mobile-toggle" @click="toggleSidebar" circle>
+          <el-button class="mobile-toggle glow-primary" @click="toggleSidebar" circle>
             <el-icon><Menu /></el-icon>
           </el-button>
-          <h1 class="page-title">{{ pageTitle }}</h1>
+          <h1 class="page-title text-gradient">{{ pageTitle }}</h1>
         </div>
         <div class="header-right">
-          <!-- Future user profile or notification area -->
-          <div class="avatar-placeholder">
+          <div class="avatar-placeholder glass-card border-gradient">
             <el-icon><User /></el-icon>
           </div>
         </div>
@@ -158,71 +163,91 @@ const handleSelect = (key: string) => {
 .app-shell {
   display: flex;
   min-height: 100vh;
-  background-color: var(--app-bg-color);
-  color: var(--app-text-color);
 }
 
-/* Sidebar */
+/* Sidebar with Glassmorphism */
 .app-sidebar {
   width: var(--sidebar-width);
-  background: var(--el-bg-color);
-  border-right: 1px solid var(--el-border-color-lighter);
   display: flex;
   flex-direction: column;
   position: fixed;
   height: 100vh;
   z-index: 50;
-  transition: width 0.3s ease;
+  transition: all 0.3s var(--ease-smooth);
 }
 
 .sidebar-header {
-  height: 100px;
+  height: 120px;
   display: flex;
   align-items: center;
-  padding: 0 32px;
+  padding: 0 24px;
 }
 
 .brand {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 16px;
-  text-decoration: none;
-  color: var(--el-text-color-primary);
+  padding: 20px;
+  border-radius: 20px;
+  transition: all 0.3s var(--ease-spring);
+}
+
+.brand:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
 }
 
 .logo {
-  width: 42px;
-  height: 42px;
-  background: var(--gradient-primary);
-  border-radius: 12px;
+  width: 52px;
+  height: 52px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  box-shadow: 0 8px 16px -4px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4);
+  position: relative;
+  overflow: hidden;
+}
+
+.logo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.3) 50%, transparent 70%);
+  animation: shine 3s linear infinite;
 }
 
 .logo svg {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  z-index: 1;
 }
 
 .brand-info {
   display: flex;
   flex-direction: column;
+  z-index: 1;
 }
 
 .brand-text {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 800;
   letter-spacing: -0.5px;
   line-height: 1.2;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
 .brand-version {
   font-size: 12px;
   color: var(--app-text-muted);
-  font-weight: 500;
+  font-weight: 600;
+  margin-top: 4px;
 }
 
 .sidebar-content {
@@ -238,76 +263,97 @@ const handleSelect = (key: string) => {
 
 .menu-label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--app-text-muted);
-  letter-spacing: 0.1em;
-  padding: 12px 16px 8px;
-  margin-top: 12px;
+  letter-spacing: 0.15em;
+  padding: 20px 16px 8px;
+  margin-top: 16px;
 }
 
-.app-sidebar .el-menu-item {
-  border-radius: 12px;
-  margin-bottom: 4px;
-  height: 50px;
-  color: var(--el-text-color-regular);
-  font-weight: 500;
-  border: 1px solid transparent;
-}
-
-.app-sidebar .el-menu-item:hover {
-  background-color: var(--el-fill-color-light);
-  color: var(--el-text-color-primary);
-}
-
-.app-sidebar .el-menu-item.is-active {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+.glass-menu-item {
+  border-radius: 16px;
+  margin-bottom: 8px;
+  height: 56px;
+  color: var(--app-text-color);
   font-weight: 600;
-  border-color: var(--el-color-primary-light-8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  transition: all 0.3s var(--ease-spring);
 }
 
-.app-sidebar .el-menu-item .el-icon {
+.glass-menu-item:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(102, 126, 234, 0.3);
+  color: var(--el-color-primary);
+  transform: translateX(4px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+}
+
+.glass-menu-item.is-active {
+  background: rgba(102, 126, 234, 0.2);
+  color: var(--el-color-primary);
+  border-color: rgba(102, 126, 234, 0.4);
+  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.3), inset 0 0 20px rgba(102, 126, 234, 0.1);
+}
+
+.glass-menu-item .el-icon {
   font-size: 20px;
   margin-right: 12px;
 }
 
 .menu-spacer {
-  height: 20px;
+  height: 24px;
 }
 
 .sidebar-footer {
   padding: 24px;
-  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .theme-card {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px;
-  background: var(--el-fill-color-lighter);
-  border-radius: 16px;
+  padding: 20px;
+  border-radius: 20px;
   cursor: pointer;
-  transition: all 0.2s ease;
-  border: 1px solid transparent;
+  transition: all 0.3s var(--ease-spring);
 }
 
 .theme-card:hover {
-  background: var(--el-fill-color);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
 .theme-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--el-bg-color);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-primary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  color: var(--el-color-primary);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.theme-card:hover .theme-icon::before {
+  opacity: 1;
+}
+
+.theme-icon .el-icon {
+  font-size: 22px;
+  z-index: 1;
 }
 
 .theme-info {
@@ -316,14 +362,15 @@ const handleSelect = (key: string) => {
 }
 
 .theme-label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--app-text-color);
 }
 
 .theme-sub {
   font-size: 12px;
   color: var(--app-text-muted);
+  margin-top: 2px;
 }
 
 /* Main Content */
@@ -345,32 +392,37 @@ const handleSelect = (key: string) => {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--app-bg-color);
-  /* We use simple background to blend in, or could use glass effect if we want header to float */
+  border-radius: 0 0 24px 0;
+  backdrop-filter: blur(24px);
 }
 
 .page-title {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
+  font-size: 28px;
+  font-weight: 800;
   letter-spacing: -0.5px;
+  margin: 0;
 }
 
 .avatar-placeholder {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  background: var(--el-fill-color-dark);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-secondary);
-  font-size: 20px;
+  color: var(--app-text-color);
+  font-size: 22px;
   cursor: pointer;
+  transition: all 0.3s var(--ease-spring);
+}
+
+.avatar-placeholder:hover {
+  transform: scale(1.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .content-wrapper {
-  padding: 16px 48px 48px;
+  padding: 24px 48px 48px;
   flex: 1;
   max-width: 1600px;
   width: 100%;
@@ -381,6 +433,15 @@ const handleSelect = (key: string) => {
 .mobile-toggle {
   display: none;
   margin-right: 16px;
+  border: none;
+  background: rgba(102, 126, 234, 0.2);
+  color: var(--el-color-primary);
+  transition: all 0.3s var(--ease-spring);
+}
+
+.mobile-toggle:hover {
+  background: rgba(102, 126, 234, 0.3);
+  transform: scale(1.1);
 }
 
 .sidebar-overlay {
@@ -389,13 +450,13 @@ const handleSelect = (key: string) => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
   z-index: 45;
-  backdrop-filter: blur(4px);
 }
 
 /* Responsive */
-@media (max-width: 992px) {
+@media (max-width: 1024px) {
   .mobile-toggle {
     display: flex;
   }
@@ -419,6 +480,27 @@ const handleSelect = (key: string) => {
 
   .app-header {
     padding: 0 24px;
+    border-radius: 0;
   }
+}
+
+/* Dark mode adjustments */
+html.dark .brand {
+  background: rgba(30, 41, 59, 0.6);
+}
+
+html.dark .glass-menu-item {
+  background: rgba(30, 41, 59, 0.4);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .glass-menu-item:hover {
+  background: rgba(30, 41, 59, 0.6);
+}
+
+html.dark .glass-menu-item.is-active {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: rgba(139, 92, 246, 0.4);
+  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.3), inset 0 0 20px rgba(139, 92, 246, 0.1);
 }
 </style>
