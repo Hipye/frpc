@@ -327,7 +327,7 @@ func (pm *ProfileManager) profileExists(name string) bool {
 
 // validateConfig validates a configuration string
 func (pm *ProfileManager) validateConfig(content []byte) error {
-	log.Infof("Validating config content (len=%d): \n%s", len(content), string(content))
+	log.Infof("Validating config content (len=%d)", len(content))
 
 	// Try to parse the configuration as v1
 	var cfg v1.ClientConfig

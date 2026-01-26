@@ -18,9 +18,21 @@
                 stroke-linejoin="round"
               />
               <defs>
-                <linearGradient id="logo-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" style="stop-color:#667eea;stop-opacity:1" />
-                  <stop offset="100%" style="stop-color:#764ba2;stop-opacity:1" />
+                <linearGradient
+                  id="logo-gradient"
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop
+                    offset="0%"
+                    style="stop-color: #667eea; stop-opacity: 1"
+                  />
+                  <stop
+                    offset="100%"
+                    style="stop-color: #764ba2; stop-opacity: 1"
+                  />
                 </linearGradient>
               </defs>
             </svg>
@@ -64,7 +76,10 @@
       </div>
 
       <div class="sidebar-footer">
-        <div class="theme-card glass-card border-gradient" @click="toggleDark()">
+        <div
+          class="theme-card glass-card border-gradient"
+          @click="toggleDark()"
+        >
           <div class="theme-icon">
             <el-icon v-if="isDark"><Moon /></el-icon>
             <el-icon v-else><Sunny /></el-icon>
@@ -87,7 +102,11 @@
       ></div>
       <header class="app-header glass-card">
         <div class="header-left">
-          <el-button class="mobile-toggle glow-primary" @click="toggleSidebar" circle>
+          <el-button
+            class="mobile-toggle glow-primary"
+            @click="toggleSidebar"
+            circle
+          >
             <el-icon><Menu /></el-icon>
           </el-button>
           <h1 class="page-title text-gradient">{{ pageTitle }}</h1>
@@ -216,7 +235,12 @@ const handleSelect = (key: string) => {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.3) 50%, transparent 70%);
+  background: linear-gradient(
+    45deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 70%
+  );
   animation: shine 3s linear infinite;
 }
 
@@ -294,7 +318,9 @@ const handleSelect = (key: string) => {
   background: rgba(102, 126, 234, 0.2);
   color: var(--el-color-primary);
   border-color: rgba(102, 126, 234, 0.4);
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.3), inset 0 0 20px rgba(102, 126, 234, 0.1);
+  box-shadow:
+    0 4px 16px rgba(102, 126, 234, 0.3),
+    inset 0 0 20px rgba(102, 126, 234, 0.1);
 }
 
 .glass-menu-item .el-icon {
@@ -342,7 +368,11 @@ const handleSelect = (key: string) => {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2));
+  background: linear-gradient(
+    135deg,
+    rgba(102, 126, 234, 0.2),
+    rgba(118, 75, 162, 0.2)
+  );
   opacity: 0;
   transition: opacity 0.3s;
 }
@@ -501,6 +531,8 @@ html.dark .glass-menu-item:hover {
 html.dark .glass-menu-item.is-active {
   background: rgba(139, 92, 246, 0.2);
   border-color: rgba(139, 92, 246, 0.4);
-  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.3), inset 0 0 20px rgba(139, 92, 246, 0.1);
+  box-shadow:
+    0 4px 16px rgba(139, 92, 246, 0.3),
+    inset 0 0 20px rgba(139, 92, 246, 0.1);
 }
 </style>

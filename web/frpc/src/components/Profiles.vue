@@ -34,11 +34,16 @@
               <div class="profile-meta">
                 <span class="server-tag glass-card">
                   <el-icon><Connection /></el-icon>
-                  {{ profile.serverAddr }}:{{ profile.serverPort }}
+                  <span class="server-text"
+                    >{{ profile.serverAddr }}:{{ profile.serverPort }}</span
+                  >
                 </span>
               </div>
             </div>
-            <div class="status-indicator glass-card" :class="{ active: profile.isActive }">
+            <div
+              class="status-indicator glass-card"
+              :class="{ active: profile.isActive }"
+            >
               {{ profile.isActive ? 'Active' : 'Idle' }}
             </div>
           </div>
@@ -248,10 +253,27 @@ const ensureUniqueName = (baseName: string) => {
 
 const fetchProfiles = async () => {
   try {
-    const res = await fetch('/api/profiles')
-    if (res.ok) {
-      profiles.value = await res.json()
+    const [profilesRes, activeRes] = await Promise.all([
+      fetch('/api/profiles'),
+      fetch('/api/profiles/active'),
+    ])
+    if (!profilesRes.ok) {
+      return
     }
+    const profilesData: Profile[] = await profilesRes.json()
+    let activeNames: Set<string> | null = null
+    if (activeRes.ok) {
+      const activeData: { name?: string }[] = await activeRes.json()
+      activeNames = new Set(
+        activeData
+          .map((item) => item.name)
+          .filter((name): name is string => Boolean(name)),
+      )
+    }
+    profiles.value = profilesData.map((profile) => ({
+      ...profile,
+      isActive: activeNames ? activeNames.has(profile.name) : profile.isActive,
+    }))
   } catch (error) {
     ElMessage.error('Failed to fetch profiles')
   }
@@ -494,9 +516,11 @@ onActivated(() => {
 }
 
 .card-top {
-  display: flex;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: flex-start;
-  gap: 18px;
+  column-gap: 18px;
+  row-gap: 10px;
   margin-bottom: 28px;
 }
 
@@ -529,6 +553,7 @@ html.dark .profile-icon {
 
 .profile-header {
   flex: 1;
+  min-width: 0;
 }
 
 .profile-name {
@@ -536,11 +561,16 @@ html.dark .profile-icon {
   font-size: 20px;
   font-weight: 800;
   color: var(--app-text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-meta {
   display: flex;
   gap: 14px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .server-tag {
@@ -553,10 +583,23 @@ html.dark .profile-icon {
   padding: 4px 10px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.03);
+  min-width: 0;
+  max-width: 100%;
 }
 
 html.dark .server-tag {
   background: rgba(255, 255, 255, 0.03);
+}
+
+.server-tag .el-icon {
+  flex-shrink: 0;
+}
+.server-tag .server-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-indicator {
@@ -569,6 +612,7 @@ html.dark .server-tag {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   transition: all 0.3s var(--ease-smooth);
+  flex-shrink: 0;
 }
 
 html.dark .status-indicator {
