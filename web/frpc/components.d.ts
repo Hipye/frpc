@@ -8,16 +8,6 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     ClientConfigure: typeof import('./src/components/ClientConfigure.vue')['default']
-    ElButton: typeof import('element-plus/es')['ElButton']
-    ElDialog: typeof import('element-plus/es')['ElDialog']
-    ElEmpty: typeof import('element-plus/es')['ElEmpty']
-    ElForm: typeof import('element-plus/es')['ElForm']
-    ElFormItem: typeof import('element-plus/es')['ElFormItem']
-    ElIcon: typeof import('element-plus/es')['ElIcon']
-    ElInput: typeof import('element-plus/es')['ElInput']
-    ElMenu: typeof import('element-plus/es')['ElMenu']
-    ElMenuItem: typeof import('element-plus/es')['ElMenuItem']
-    ElTooltip: typeof import('element-plus/es')['ElTooltip']
     Overview: typeof import('./src/components/Overview.vue')['default']
     Profiles: typeof import('./src/components/Profiles.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

@@ -1,47 +1,60 @@
 <template>
   <div class="configure-container">
-    <div class="page-header glass-card border-gradient">
+    <div class="page-header">
       <div class="page-title">
-        <h2>Client Configuration</h2>
+        <h2 class="text-gradient">Client Configuration</h2>
         <span class="subtitle">Edit and sync your frpc configuration</span>
-      </div>
-      <div class="page-actions">
-        <el-button @click="fetchData" plain>
-          <el-icon class="el-icon--left"><Refresh /></el-icon> Refresh
-        </el-button>
-        <el-button type="success" @click="triggerFileInput" plain>
-          <el-icon class="el-icon--left"><Upload /></el-icon> Import
-        </el-button>
-        <el-button type="primary" @click="uploadConfig">
-          <el-icon class="el-icon--left"><Check /></el-icon> Save & Reload
-        </el-button>
-        <input
-          type="file"
-          ref="fileInput"
-          style="display: none"
-          accept=".toml,.ini,.json,.yaml,.yml"
-          @change="handleFileChange"
-        />
       </div>
     </div>
 
-    <div class="editor-wrapper glass-card border-gradient">
-      <div class="editor-header glass-card">
+    <div class="editor-wrapper">
+      <div class="editor-header">
         <div class="file-info">
-          <el-icon><Document /></el-icon>
-          <span>frpc.toml</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="20" height="20" class="text-neon">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="mono">frpc.toml</span>
         </div>
-        <div class="editor-meta">Supported: TOML, INI, JSON, YAML</div>
+        <div class="editor-actions">
+           <button @click="fetchData" class="action-btn cursor-pointer" :disabled="loading || isUploading" title="Refresh">
+            <svg v-if="!loading" viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.582m0 0a8.003 8.003 0 01-15.357 2m15.357 2H15" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18" class="animate-spin">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.582m0 0a8.003 8.003 0 01-15.357 2m15.357 2H15" />
+            </svg>
+          </button>
+          <button @click="triggerFileInput" class="action-btn cursor-pointer" title="Import Config">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+          </button>
+          <button @click="uploadConfig" class="action-btn action-btn-primary cursor-pointer" title="Save & Reload">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+          </button>
+          <input
+            type="file"
+            ref="fileInput"
+            style="display: none"
+            accept=".toml,.ini,.json,.yaml,.yml"
+            @change="handleFileChange"
+          />
+        </div>
       </div>
-      <codemirror
-        v-model="textarea"
-        placeholder="Configuration content cannot be empty..."
-        :style="{ height: '400px' }"
-        :autofocus="true"
-        :indent-with-tab="true"
-        :tab-size="2"
-        :extensions="extensions"
-      />
+      <div class="editor-meta">Supported: TOML, INI, JSON, YAML</div>
+      <div class="editor-content">
+        <codemirror
+          v-model="textarea"
+          placeholder="Configuration content cannot be empty..."
+          :style="{ height: '500px' }"
+          :autofocus="true"
+          :indent-with-tab="true"
+          :tab-size="2"
+          :extensions="extensions"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -49,7 +62,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Upload, Check, Document } from '@element-plus/icons-vue'
 import Codemirror from 'codemirror-editor-vue3'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { StreamLanguage } from '@codemirror/language'
@@ -66,8 +78,10 @@ const extensions = [
   StreamLanguage.define(json),
 ]
 
-let textarea = ref('')
+const textarea = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
+const loading = ref(false)
+const isUploading = ref(false)
 
 const triggerFileInput = () => {
   fileInput.value?.click()
@@ -84,6 +98,7 @@ const handleFileChange = (event: Event) => {
         ElMessage({
           type: 'success',
           message: 'File imported successfully',
+          offset: 80,
         })
       }
     }
@@ -92,18 +107,33 @@ const handleFileChange = (event: Event) => {
   }
 }
 
-const fetchData = () => {
-  fetch('/api/config', { credentials: 'include' })
-    .then((res) => res.text())
-    .then((text) => {
-      textarea.value = text
+const fetchData = async () => {
+  if (loading.value || isUploading.value) {
+    return
+  }
+  loading.value = true
+  try {
+    const response = await fetch('/api/config', { credentials: 'include' })
+    const text = await response.text()
+    textarea.value = text
+    ElMessage.success({
+      message: 'Configuration loaded successfully',
+      offset: 80,
     })
-    .catch(() => {
-      ElMessage.warning('Failed to fetch configuration')
+  } catch {
+    ElMessage.warning({
+      message: 'Failed to fetch configuration',
+      offset: 80,
     })
+  } finally {
+    loading.value = false
+  }
 }
 
 const uploadConfig = () => {
+  console.log('[Config Import] Starting configuration import process')
+  console.log('[Config Import] Configuration length:', textarea.value?.length || 0, 'characters')
+
   ElMessageBox.confirm(
     'This will upload your configuration and reload frpc. Continue?',
     'Confirm Reload',
@@ -114,27 +144,67 @@ const uploadConfig = () => {
     },
   )
     .then(() => {
-      if (!textarea.value) {
-        ElMessage.warning('Configuration cannot be empty')
+      console.log('[Config Import] User confirmed')
+
+      if (!textarea.value || textarea.value.trim() === '') {
+        console.warn('[Config Import] Configuration is empty')
+        ElMessage.warning({
+          message: 'Configuration cannot be empty',
+          offset: 80,
+        })
         return
       }
+
+      console.log('[Config Import] Starting to save configuration to server')
 
       fetch('/api/config', {
         credentials: 'include',
         method: 'PUT',
         body: textarea.value,
       })
+        .then((response) => {
+          console.log('[Config Import] Save API response status:', response.status, response.statusText)
+          if (!response.ok) {
+            return response.text().then((text) => {
+              console.error('[Config Import] Save failed:', text)
+              throw new Error(`Save configuration failed (HTTP ${response.status}): ${text || 'Unknown error'}`)
+            })
+          }
+          console.log('[Config Import] Configuration saved successfully')
+          return response
+        })
         .then(() => {
+          console.log('[Config Import] Starting to reload frpc')
           return fetch('/api/reload', { credentials: 'include' })
         })
+        .then((response) => {
+          console.log('[Config Import] Reload API response status:', response.status, response.statusText)
+          if (!response.ok) {
+            return response.text().then((text) => {
+              console.error('[Config Import] Reload failed:', text)
+              throw new Error(`Reload frpc failed (HTTP ${response.status}): ${text || 'Unknown error'}`)
+            })
+          }
+          console.log('[Config Import] Reload successful')
+          return response
+        })
         .then(() => {
-          ElMessage.success('Configuration updated and reloaded successfully')
+          console.log('[Config Import] Configuration import completed successfully')
+          ElMessage.success({
+            message: 'Configuration updated and reloaded successfully',
+            offset: 80,
+          })
         })
         .catch((err) => {
-          ElMessage.error('Failed to reload: ' + err)
+          console.error('[Config Import] Error:', err)
+          ElMessage.error({
+            message: err.message || 'Failed to reload: ' + err,
+            offset: 80,
+          })
         })
     })
     .catch(() => {
+      console.log('[Config Import] User cancelled')
       // Cancelled
     })
 }
@@ -147,140 +217,175 @@ fetchData()
   display: flex;
   flex-direction: column;
   gap: 40px;
+  padding: 40px 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .page-header {
-  padding: 24px 32px;
-  border-radius: 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 24px;
+  text-align: left;
 }
 
 .page-title h2 {
-  font-size: 32px;
+  font-size: clamp(32px, 5vw, 42px);
   font-weight: 800;
-  letter-spacing: -0.5px;
-  margin: 0;
+  margin-bottom: 12px;
 }
 
 .subtitle {
   color: var(--app-text-muted);
-  font-size: 15px;
-  margin-top: 8px;
-  font-weight: 500;
-}
-
-.page-actions {
-  display: flex;
-  gap: 14px;
-}
-
-.page-actions .el-button {
-  border-radius: 12px;
-  font-weight: 600;
-  padding: 12px 24px;
-  transition: all 0.3s var(--ease-spring);
-}
-
-.page-actions .el-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-}
-
-.page-actions .el-button--primary {
-  background: var(--gradient-primary);
-  border: none;
-  color: white;
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.4);
-}
-
-.page-actions .el-button--primary:hover {
-  background: var(--gradient-primary);
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.5);
-}
-
-.page-actions .el-button--success {
-  background: var(--gradient-success);
-  border: none;
-  color: white;
-  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.4);
-}
-
-.page-actions .el-button--success:hover {
-  background: var(--gradient-success);
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.5);
+  font-size: 16px;
+  margin: 0;
 }
 
 .editor-wrapper {
-  padding: 6px;
-  border-radius: 24px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
   overflow: hidden;
-  transition: all 0.4s var(--ease-spring);
+  transition: all 0.3s var(--ease-smooth);
 }
 
 .editor-wrapper:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.15);
+  border-color: var(--neon-green);
+  box-shadow: 0 12px 32px var(--neon-green-glow);
 }
 
 .editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 20px 28px;
-  border-radius: 18px 18px 0 0;
-  background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-bottom: none;
-}
-
-html.dark .editor-header {
-  background: rgba(30, 41, 59, 0.5);
-  border-color: rgba(255, 255, 255, 0.1);
+  padding: 16px 20px;
+  background: rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid var(--card-border);
 }
 
 .file-info {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-weight: 800;
-  font-family: var(--font-mono);
-  font-size: 15px;
+  font-weight: 700;
+  font-size: 14px;
   color: var(--app-text-color);
 }
 
+.editor-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.action-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s var(--ease-smooth);
+}
+
+.action-btn:hover:not(:disabled) {
+  border-color: var(--neon-green);
+  color: var(--neon-green);
+  background: var(--neon-green-dim);
+  transform: scale(1.05);
+}
+
+.action-btn-primary {
+  border-color: var(--neon-green);
+  color: var(--neon-green);
+  background: var(--neon-green-dim);
+}
+
+.action-btn-primary:hover:not(:disabled) {
+  background: var(--neon-green);
+  color: #0d0d0d;
+  box-shadow: 0 0 16px var(--neon-green-glow);
+  transform: scale(1.05);
+}
+
+.action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .editor-meta {
+  padding: 10px 20px;
   font-size: 12px;
   color: var(--app-text-muted);
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.05);
+  font-weight: 500;
+  border-bottom: 1px solid var(--card-border);
 }
 
-html.dark .editor-meta {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.editor-container {
-  border-radius: 0;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.3);
+.editor-content {
+  background: rgba(0, 0, 0, 0.5);
 }
 
 :deep(.cm-editor) {
   font-size: 14px;
   font-family: var(--font-mono);
+  height: 100%;
 }
 
 :deep(.cm-scroller) {
   overflow: auto;
+  background: #0d0d0d;
+}
+
+:deep(.cm-content) {
+  padding: 20px;
+  color: #e5e5e5;
+  background: #0d0d0d;
+}
+
+/* CodeMirror scroll area consistency */
+:deep(.CodeMirror) {
+  background: #0d0d0d !important;
+}
+
+:deep(.CodeMirror-scroll) {
+  background: #0d0d0d !important;
+  color: #39ff14 !important;
+}
+
+:deep(.CodeMirror-sizer) {
+  background: #0d0d0d !important;
+}
+
+:deep(.CodeMirror-gutters) {
+  background: #0d0d0d !important;
+  border-right: 1px solid var(--card-border) !important;
+}
+
+:deep(.CodeMirror-gutter) {
+  background: #0d0d0d !important;
+}
+
+:deep(.CodeMirror-code) {
+  background: #0d0d0d !important;
+}
+
+:deep(.CodeMirror-line) {
+  background: #0d0d0d !important;
+  color: #39ff14 !important;
+}
+
+:deep(.cm-line) {
+  color: #39ff14 !important;
+}
+
+:deep(.cm-gutterElement) {
+  color: #39ff14;
+}
+
+:deep(.cm-content) {
+  color: #39ff14 !important;
 }
 
 :deep(.cm-content) {
@@ -288,17 +393,50 @@ html.dark .editor-meta {
 }
 
 :deep(.cm-gutters) {
-  background: rgba(0, 0, 0, 0.2);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-html.dark :deep(.cm-gutters) {
   background: rgba(0, 0, 0, 0.4);
-  border-right-color: rgba(255, 255, 255, 0.05);
+  border-right: 1px solid var(--card-border);
 }
 
 :deep(.cm-gutterElement) {
   color: var(--app-text-muted);
   font-size: 12px;
+}
+
+:deep(.cm-cursor) {
+  border-left-color: var(--neon-green);
+}
+
+:deep(.cm-focused) {
+  outline: none;
+}
+
+:deep(.cm-selectionBackground) {
+  background: var(--neon-green-dim) !important;
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 768px) {
+  .configure-container {
+    padding: 24px 16px;
+    gap: 24px;
+  }
+
+  .editor-header {
+    flex-direction: column;
+    gap: 16px;
+    align-items: flex-start;
+  }
 }
 </style>

@@ -354,7 +354,7 @@ func (svr *Service) apiGetProfile(w http.ResponseWriter, r *http.Request) {
 
 	log.Infof("http get request [/api/profiles/{name}]")
 	defer func() {
-		log.Infof("http get response [/api/profiles/{name}], code [%d]", res.Code)
+		log.Infof("http get response [/api/profiles/{name}], code [%d], msg_len [%d]", res.Code, len(res.Msg))
 		w.WriteHeader(res.Code)
 		if len(res.Msg) > 0 {
 			_, _ = w.Write([]byte(res.Msg))
@@ -370,13 +370,17 @@ func (svr *Service) apiGetProfile(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	name := vars["name"]
 
+	log.Infof("apiGetProfile: requesting profile '%s', profilesDir: %s", name, svr.profileManager.GetProfilesDir())
+
 	content, err := svr.profileManager.GetProfile(name)
 	if err != nil {
+		log.Errorf("apiGetProfile: failed to get profile '%s': %v", name, err)
 		res.Code = 404
 		res.Msg = err.Error()
 		return
 	}
 
+	log.Infof("apiGetProfile: successfully read profile '%s', content length: %d", name, len(content))
 	res.Msg = content
 }
 

@@ -31,6 +31,7 @@ import (
 
 	"github.com/fatedier/frp/pkg/config/legacy"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/util/log"
 )
 
 var glbEnvs map[string]string
@@ -181,11 +182,16 @@ func LoadClientConfig(path string, strict bool) (
 		isLegacyFormat bool
 	)
 
+	log.Infof("[Config Load] Loading client config from: %s (strict mode: %v)", path, strict)
+
 	if DetectLegacyINIFormatFromFile(path) {
+		log.Infof("[Config Load] Detected Legacy INI format")
 		legacyCommon, legacyProxyCfgs, legacyVisitorCfgs, err := legacy.ParseClientConfig(path)
 		if err != nil {
+			log.Warnf("[Config Load] Failed to parse legacy INI config: %v", err)
 			return nil, nil, nil, true, err
 		}
+		log.Infof("[Config Load] Parsed legacy INI: %d proxies, %d visitors", len(legacyProxyCfgs), len(legacyVisitorCfgs))
 		cliCfg = legacy.Convert_ClientCommonConf_To_v1(&legacyCommon)
 		for _, c := range legacyProxyCfgs {
 			proxyCfgs = append(proxyCfgs, legacy.Convert_ProxyConf_To_v1(c))
@@ -195,10 +201,13 @@ func LoadClientConfig(path string, strict bool) (
 		}
 		isLegacyFormat = true
 	} else {
+		log.Infof("[Config Load] Detected v1 format (TOML/YAML/JSON)")
 		allCfg := v1.ClientConfig{}
 		if err := LoadConfigureFromFile(path, &allCfg, strict); err != nil {
+			log.Warnf("[Config Load] Failed to parse v1 config: %v", err)
 			return nil, nil, nil, false, err
 		}
+		log.Infof("[Config Load] Parsed v1 config: %d proxies, %d visitors", len(allCfg.Proxies), len(allCfg.Visitors))
 		cliCfg = &allCfg.ClientCommonConfig
 		for _, c := range allCfg.Proxies {
 			proxyCfgs = append(proxyCfgs, c.ProxyConfigurer)
@@ -211,16 +220,20 @@ func LoadClientConfig(path string, strict bool) (
 	// Load additional config from includes.
 	// legacy ini format already handle this in ParseClientConfig.
 	if len(cliCfg.IncludeConfigFiles) > 0 && !isLegacyFormat {
+		log.Infof("[Config Load] Loading %d additional config files from includes", len(cliCfg.IncludeConfigFiles))
 		extProxyCfgs, extVisitorCfgs, err := LoadAdditionalClientConfigs(cliCfg.IncludeConfigFiles, isLegacyFormat, strict)
 		if err != nil {
+			log.Warnf("[Config Load] Failed to load additional configs: %v", err)
 			return nil, nil, nil, isLegacyFormat, err
 		}
+		log.Infof("[Config Load] Loaded additional configs: %d proxies, %d visitors", len(extProxyCfgs), len(extVisitorCfgs))
 		proxyCfgs = append(proxyCfgs, extProxyCfgs...)
 		visitorCfgs = append(visitorCfgs, extVisitorCfgs...)
 	}
 
 	// Filter by start
 	if len(cliCfg.Start) > 0 {
+		log.Infof("[Config Load] Filtering by 'start' parameter: %v", cliCfg.Start)
 		startSet := sets.New(cliCfg.Start...)
 		proxyCfgs = lo.Filter(proxyCfgs, func(c v1.ProxyConfigurer, _ int) bool {
 			return startSet.Has(c.GetBaseConfig().Name)
@@ -228,10 +241,12 @@ func LoadClientConfig(path string, strict bool) (
 		visitorCfgs = lo.Filter(visitorCfgs, func(c v1.VisitorConfigurer, _ int) bool {
 			return startSet.Has(c.GetBaseConfig().Name)
 		})
+		log.Infof("[Config Load] After start filter: %d proxies, %d visitors", len(proxyCfgs), len(visitorCfgs))
 	}
 
 	// Filter by enabled field in each proxy
 	// nil or true means enabled, false means disabled
+	log.Infof("[Config Load] Filtering by 'enabled' flag")
 	proxyCfgs = lo.Filter(proxyCfgs, func(c v1.ProxyConfigurer, _ int) bool {
 		enabled := c.GetBaseConfig().Enabled
 		return enabled == nil || *enabled
@@ -240,18 +255,27 @@ func LoadClientConfig(path string, strict bool) (
 		enabled := c.GetBaseConfig().Enabled
 		return enabled == nil || *enabled
 	})
+	log.Infof("[Config Load] After enabled filter: %d proxies, %d visitors", len(proxyCfgs), len(visitorCfgs))
 
 	if cliCfg != nil {
+		log.Infof("[Config Load] Completing common config")
 		if err := cliCfg.Complete(); err != nil {
+			log.Warnf("[Config Load] Failed to complete common config: %v", err)
 			return nil, nil, nil, isLegacyFormat, err
 		}
 	}
+
+	log.Infof("[Config Load] Completing proxy configs")
 	for _, c := range proxyCfgs {
 		c.Complete(cliCfg.User)
 	}
+
+	log.Infof("[Config Load] Completing visitor configs")
 	for _, c := range visitorCfgs {
 		c.Complete(cliCfg)
 	}
+
+	log.Infof("[Config Load] Config loaded successfully: %d proxies, %d visitors", len(proxyCfgs), len(visitorCfgs))
 	return cliCfg, proxyCfgs, visitorCfgs, isLegacyFormat, nil
 }
 

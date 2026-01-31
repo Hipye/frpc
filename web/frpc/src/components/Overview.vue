@@ -1,167 +1,136 @@
 <template>
   <div class="overview-container">
+    <div class="section-header">
+      <h1 class="text-gradient">Proxy Status</h1>
+      <p class="section-subtitle">Monitor and manage your frp proxy tunnels</p>
+    </div>
+
     <div class="stats-grid">
-      <div class="stat-card glass-card border-gradient primary-gradient">
-        <div class="card-glow"></div>
+      <div class="stat-card">
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+        </div>
         <div class="stat-content">
           <div class="stat-value">{{ statusList.length }}</div>
           <div class="stat-label">Total Proxies</div>
         </div>
-        <div class="stat-icon-bg">
-          <el-icon><Odometer /></el-icon>
-        </div>
       </div>
 
-      <div class="stat-card glass-card border-gradient success-gradient">
-        <div class="card-glow"></div>
+      <div class="stat-card success">
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
         <div class="stat-content">
           <div class="stat-value">{{ activeCount }}</div>
-          <div class="stat-label">Active Running</div>
-        </div>
-        <div class="stat-icon-bg">
-          <el-icon><Check /></el-icon>
+          <div class="stat-label">Active</div>
         </div>
       </div>
 
-      <div
-        class="stat-card glass-card border-gradient"
-        :class="errorCount > 0 ? 'danger-gradient' : 'neutral-card'"
-      >
-        <div class="card-glow" :class="{ 'error-glow': errorCount > 0 }"></div>
+      <div class="stat-card" :class="errorCount > 0 ? 'error' : 'neutral'">
+        <div class="stat-icon">
+          <svg v-if="errorCount > 0" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
         <div class="stat-content">
           <div class="stat-value">{{ errorCount }}</div>
-          <div class="stat-label">Errors Detected</div>
-        </div>
-        <div class="stat-icon-bg">
-          <el-icon v-if="errorCount > 0"><Warning /></el-icon>
-          <el-icon v-else><CircleCheck /></el-icon>
+          <div class="stat-label">Errors</div>
         </div>
       </div>
     </div>
 
-    <div class="list-section">
-      <div class="section-header glass-card">
-        <div class="header-left">
-          <h3 class="text-gradient">Active Proxies</h3>
-          <span class="header-subtitle" :class="{ pulse: lastUpdatePulse }"
-            >Real-time status of your tunnels • Last updated:
-            {{ lastUpdateTime }}</span
-          >
-        </div>
-        <div class="header-actions">
-          <el-button
-            @click="fetchData"
-            :loading="loading"
-            circle
-            size="large"
-            class="refresh-btn glass-card border-gradient"
-          >
-            <el-icon><Refresh /></el-icon>
-          </el-button>
-        </div>
+    <div class="proxies-section">
+      <div class="section-actions">
+        <span class="last-update" :class="{ pulse: lastUpdatePulse }">
+          Last updated: {{ lastUpdateTime }}
+        </span>
+        <button
+          class="btn-refresh cursor-pointer"
+          @click="fetchData"
+          :disabled="loading"
+        >
+          <svg v-if="!loading" viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18" class="animate-spin">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Refresh
+        </button>
       </div>
 
-      <transition-group
-        v-if="statusList.length > 0"
-        class="proxy-grid"
-        name="proxy-fade"
-        tag="div"
-      >
+      <div v-if="statusList.length > 0" class="proxies-grid">
         <div
           v-for="proxy in statusList"
           :key="proxy.name"
-          class="proxy-card glass-card border-gradient"
+          class="proxy-card"
           :class="{
-            'is-active': proxy.status === 'running',
-            'has-error': proxy.err,
+            'running': proxy.status === 'running',
+            'error': proxy.err,
           }"
         >
-          <div class="card-status-bar"></div>
+          <div class="proxy-status-indicator"></div>
 
-          <div class="card-main">
-            <div class="card-header">
-              <div class="proxy-identity">
-                <div class="proxy-titles">
-                  <div class="name-row">
-                    <el-tooltip
-                      :content="getDisplayName(proxy.name)"
-                      placement="top"
-                      :show-after="500"
-                    >
-                      <div class="proxy-name">
-                        {{ getDisplayName(proxy.name) }}
-                      </div>
-                    </el-tooltip>
-                    <span class="name-suffix glass-card">
-                      {{ getNameSuffix(getDisplayName(proxy.name)) }}
-                    </span>
-                  </div>
-                  <div class="proxy-plugin glass-card" v-if="proxy.plugin">
-                    Plugin: {{ proxy.plugin }}
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div class="proxy-header">
+            <div class="proxy-name">{{ getDisplayName(proxy.name) }}</div>
+            <div class="proxy-type">{{ proxy.type }}</div>
+          </div>
 
-            <div class="card-body">
-              <div class="info-list">
-                <div class="info-item glass-card">
-                  <span class="label">Local</span>
-                  <div class="value-wrapper">
-                    <el-tooltip
-                      :content="proxy.local_addr"
-                      placement="top"
-                      :show-after="500"
-                    >
-                      <span class="value">{{ proxy.local_addr }}</span>
-                    </el-tooltip>
-                  </div>
-                </div>
-                <div class="info-item glass-card">
-                  <span class="label">Remote</span>
-                  <div class="value-wrapper">
-                    <el-tooltip
-                      :content="proxy.remote_addr"
-                      placement="top"
-                      :show-after="500"
-                    >
-                      <span class="value">{{ proxy.remote_addr }}</span>
-                    </el-tooltip>
-                  </div>
-                </div>
-              </div>
+          <div class="proxy-info">
+            <div class="info-row">
+              <span class="info-label">Local</span>
+              <span class="info-value mono">{{ proxy.local_addr }}</span>
             </div>
+            <div class="info-row">
+              <span class="info-label">Remote</span>
+              <span class="info-value mono">{{ proxy.remote_addr }}</span>
+            </div>
+          </div>
 
-            <div class="error-msg glass-card error-glass" v-if="proxy.err">
-              <el-icon><Warning /></el-icon>
-              <span>{{ proxy.err }}</span>
-            </div>
-            <div class="card-footer">
-              <div class="status-badge glass-card" :class="proxy.status">
-                <span class="dot"></span>
-                {{ proxy.status }}
-              </div>
-              <span class="protocol-badge glass-card">{{ proxy.type }}</span>
+          <div v-if="proxy.plugin" class="proxy-plugin">
+            <span class="plugin-label">Plugin</span>
+            <span class="plugin-value mono">{{ proxy.plugin }}</span>
+          </div>
+
+          <div v-if="proxy.err" class="proxy-error">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{{ proxy.err }}</span>
+          </div>
+
+          <div class="proxy-footer">
+            <div class="status-badge" :class="proxy.status">
+              <span class="status-dot"></span>
+              {{ proxy.status }}
             </div>
           </div>
         </div>
-      </transition-group>
+      </div>
 
-      <el-empty v-else description="No proxies found" :image-size="200" />
+      <div v-else class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="64" height="64">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+        </svg>
+        <h3>No Proxies Found</h3>
+        <p>Configure your proxies in the Profiles or Configure sections</p>
+      </div>
     </div>
+
+
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onActivated } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import {
-  Odometer,
-  Check,
-  Warning,
-  CircleCheck,
-  Refresh,
-} from '@element-plus/icons-vue'
 
 interface ProxyStatus {
   name: string
@@ -175,8 +144,9 @@ interface ProxyStatus {
 
 const statusList = ref<ProxyStatus[]>([])
 const loading = ref(false)
-const lastUpdateTime = ref(new Date().toLocaleTimeString())
+const lastUpdateTime = ref('--:--:--')
 const lastUpdatePulse = ref(false)
+let updateTimer: ReturnType<typeof setInterval> | null = null
 let lastUpdateTimer: ReturnType<typeof setTimeout> | null = null
 
 const activeCount = computed(
@@ -190,47 +160,63 @@ const getDisplayName = (name: string) => {
   return splitIndex >= 0 ? name.slice(splitIndex + 1) : name
 }
 
-const getNameSuffix = (name: string) => {
-  if (!name) return ''
-  return name.length > 10 ? name.slice(-10) : name
-}
-
-const fetchData = () => {
+const fetchData = async () => {
   loading.value = true
-  fetch('/api/status', { credentials: 'include' })
-    .then((res) => res.json())
-    .then((json) => {
-      const list: ProxyStatus[] = []
-      for (let key in json) {
-        for (let ps of json[key]) {
-          list.push(ps)
-        }
+  try {
+    const response = await fetch('/api/status', { credentials: 'include' })
+    const json = await response.json()
+
+    const list: ProxyStatus[] = []
+    for (const key in json) {
+      for (const ps of json[key]) {
+        list.push(ps)
       }
-      statusList.value = list
-      lastUpdateTime.value = new Date().toLocaleTimeString()
-      lastUpdatePulse.value = true
-      if (lastUpdateTimer) {
-        clearTimeout(lastUpdateTimer)
-      }
-      lastUpdateTimer = setTimeout(() => {
-        lastUpdatePulse.value = false
-        lastUpdateTimer = null
-      }, 800)
+    }
+    statusList.value = list
+    lastUpdateTime.value = new Date().toLocaleTimeString()
+    lastUpdatePulse.value = true
+
+    if (lastUpdateTimer) {
+      clearTimeout(lastUpdateTimer)
+    }
+    lastUpdateTimer = setTimeout(() => {
+      lastUpdatePulse.value = false
+      lastUpdateTimer = null
+    }, 800)
+  } catch (err) {
+    ElMessage({
+      showClose: true,
+      message: `Get status info from frpc failed: ${err}`,
+      type: 'error',
     })
-    .catch((err) => {
-      ElMessage({
-        showClose: true,
-        message: 'Get status info from frpc failed! ' + err,
-        type: 'warning',
-      })
-    })
-    .finally(() => {
-      loading.value = false
-    })
+  } finally {
+    loading.value = false
+  }
 }
 
-onActivated(() => {
+const startAutoUpdate = () => {
   fetchData()
+  updateTimer = setInterval(() => {
+    fetchData()
+  }, 5000)
+}
+
+const stopAutoUpdate = () => {
+  if (updateTimer) {
+    clearInterval(updateTimer)
+    updateTimer = null
+  }
+}
+
+onMounted(() => {
+  startAutoUpdate()
+})
+
+onUnmounted(() => {
+  stopAutoUpdate()
+  if (lastUpdateTimer) {
+    clearTimeout(lastUpdateTimer)
+  }
 })
 </script>
 
@@ -239,486 +225,478 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: 48px;
+  padding: 40px 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
 }
 
-/* Stats */
+.section-header {
+  text-align: left;
+}
+
+.section-header h1 {
+  font-size: clamp(32px, 5vw, 42px);
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.section-subtitle {
+  color: var(--app-text-muted);
+  font-size: 16px;
+  margin: 0;
+}
+
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 32px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
 }
 
 .stat-card {
-  position: relative;
-  height: 160px;
-  border-radius: 28px;
-  padding: 36px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  overflow: hidden;
-  transition: all 0.4s var(--ease-spring);
-  animation: stats-pop 0.6s var(--ease-bounce) both;
+  gap: 16px;
+  padding: 24px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  transition: all 0.3s var(--ease-smooth);
 }
 
 .stat-card:hover {
-  transform: translateY(-8px) scale(1.02);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  border-color: var(--neon-green);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px var(--neon-green-glow);
+  background: rgba(57, 255, 20, 0.08);
 }
 
-.stats-grid .stat-card:nth-child(2) {
-  animation-delay: 0.1s;
+.stat-card.success {
+  border-color: rgba(34, 197, 94, 0.2);
 }
 
-.stats-grid .stat-card:nth-child(3) {
-  animation-delay: 0.2s;
+.stat-card.success:hover {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.15);
+  box-shadow: 0 8px 24px rgba(34, 197, 94, 0.3);
 }
 
-.primary-gradient {
-  background: var(--gradient-primary);
-  color: white;
+.stat-card.error {
+  border-color: rgba(239, 68, 68, 0.2);
 }
 
-.success-gradient {
-  background: var(--gradient-success);
-  color: white;
+.stat-card.error:hover {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.15);
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.3);
 }
 
-.danger-gradient {
-  background: var(--gradient-danger);
-  color: white;
+.stat-card.neutral {
+  border-color: var(--card-border);
 }
 
-.neutral-card {
-  background: rgba(255, 255, 255, 0.4);
+.stat-card.neutral:hover {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--neon-green-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--neon-green);
+  flex-shrink: 0;
+}
+
+.stat-card.success .stat-icon {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+}
+
+.stat-card.error .stat-icon {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+.stat-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.stat-content {
+  flex: 1;
+}
+
+.stat-value {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 4px;
   color: var(--app-text-color);
 }
 
-html.dark .neutral-card {
-  background: rgba(30, 41, 59, 0.5);
+.stat-label {
+  font-size: 13px;
+  color: var(--app-text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-.card-glow {
+.proxies-section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.last-update {
+  font-size: 13px;
+  color: var(--app-text-muted);
+}
+
+.last-update.pulse {
+  color: var(--neon-green);
+  background: var(--neon-green-dim);
+  padding: 4px 12px;
+  border-radius: 6px;
+  animation: text-pulse 1s var(--ease-smooth);
+}
+
+.btn-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: transparent;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  color: var(--app-text-color);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s var(--ease-smooth);
+}
+
+.btn-refresh:hover:not(:disabled) {
+  border-color: var(--neon-green);
+  color: var(--neon-green);
+  background: var(--neon-green-dim);
+}
+
+.btn-refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.proxies-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.proxy-card {
+  position: relative;
+  padding: 4px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  transition: all 0.3s var(--ease-smooth);
+  overflow: hidden;
+}
+
+.proxy-card:hover {
+  border-color: var(--neon-green);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 32px var(--neon-green-glow);
+  background: rgba(57, 255, 20, 0.05);
+}
+
+.proxy-card.running {
+  border-color: rgba(34, 197, 94, 0.2);
+}
+
+.proxy-card.running:hover {
+  border-color: #22c55e;
+  box-shadow: 0 12px 32px rgba(34, 197, 94, 0.3);
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.proxy-card.error {
+  border-color: rgba(239, 68, 68, 0.2);
+}
+
+.proxy-card.error:hover {
+  border-color: #ef4444;
+  box-shadow: 0 12px 32px rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.proxy-status-indicator {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 6px;
-  background: transparent;
+  height: 3px;
+  background: var(--app-text-muted);
   transition: all 0.3s var(--ease-smooth);
 }
 
-.is-active .card-glow,
-.danger-gradient .card-glow {
-  background: rgba(255, 255, 255, 0.4);
+.proxy-card.running .proxy-status-indicator {
+  background: #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
 }
 
-html.dark .is-active .card-glow,
-html.dark .danger-gradient .card-glow {
-  background: rgba(255, 255, 255, 0.2);
+.proxy-card.error .proxy-status-indicator {
+  background: #ef4444;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
 }
 
-.stat-content {
-  position: relative;
-  z-index: 2;
-}
-
-.stat-value {
-  font-size: 56px;
-  font-weight: 800;
-  line-height: 1;
-  margin-bottom: 8px;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-}
-
-.stat-label {
-  font-size: 16px;
-  font-weight: 600;
-  opacity: 0.95;
-}
-
-.stat-icon-bg {
-  position: absolute;
-  right: -30px;
-  bottom: -30px;
-  font-size: 160px;
-  opacity: 0.15;
-  transform: rotate(-15deg);
-  pointer-events: none;
-}
-
-/* List Section */
-.list-section {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-
-.section-header {
-  padding: 24px 32px;
-  border-radius: 24px;
+.proxy-header {
+  padding: 20px;
   display: flex;
   justify-content: space-between;
-  align-items: center;
-}
-
-.header-left h3 {
-  font-size: 24px;
-  margin-bottom: 6px;
-}
-
-.header-subtitle {
-  color: var(--app-text-muted);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.header-subtitle.pulse {
-  animation: subtitle-pulse 1s var(--ease-spring);
-}
-
-.header-actions {
-  display: flex;
+  align-items: flex-start;
   gap: 12px;
 }
 
-.refresh-btn {
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: rgba(102, 126, 234, 0.1);
-  color: var(--el-color-primary);
-  cursor: pointer;
-  transition: all 0.3s var(--ease-spring);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
-}
-
-.refresh-btn:hover {
-  background: rgba(102, 126, 234, 0.2);
-  transform: scale(1.1) rotate(180deg);
-}
-
-/* Proxy Grid */
-.proxy-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  gap: 28px;
-}
-
-.proxy-card {
-  border-radius: 24px;
-  overflow: hidden;
-  transition: all 0.4s var(--ease-spring);
-  display: flex;
-  height: 100%;
-  padding: 4px;
-}
-
-.proxy-card:hover {
-  transform: translateY(-6px) scale(1.01);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.15);
-}
-
-.proxy-card.is-active:hover {
-  box-shadow: 0 24px 48px rgba(16, 185, 129, 0.2);
-}
-
-.proxy-card.has-error:hover {
-  box-shadow: 0 24px 48px rgba(239, 68, 68, 0.2);
-}
-
-.card-status-bar {
-  width: 6px;
-  background: rgba(0, 0, 0, 0.1);
-  border-radius: 12px 0 0 12px;
-  transition: all 0.3s var(--ease-smooth);
-}
-
-.is-active .card-status-bar {
-  background: var(--el-color-success);
-  box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
-}
-
-.has-error .card-status-bar {
-  background: var(--el-color-danger);
-  box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
-}
-
-.card-main {
+.proxy-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--app-text-color);
+  word-break: break-word;
   flex: 1;
-  padding: 28px;
+}
+
+.proxy-type {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-muted);
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.proxy-info {
+  padding: 0 20px 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  min-width: 0;
+  gap: 12px;
 }
 
-.card-header {
+.info-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
-.proxy-identity {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  min-width: 0;
-  flex: 1;
-}
-
-.proxy-titles {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.name-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.proxy-name {
-  font-weight: 800;
-  font-size: 18px;
-  color: var(--app-text-color);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: 1.4;
-  max-width: 100%;
-  flex: 1;
-}
-
-.name-suffix {
-  font-size: 11px;
+.info-label {
+  font-size: 12px;
   color: var(--app-text-muted);
-  padding: 4px 10px;
-  border-radius: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
   letter-spacing: 0.05em;
-  flex-shrink: 0;
-  align-self: flex-start;
-  font-weight: 700;
+}
+
+.info-value {
+  font-size: 13px;
+  color: var(--app-text-color);
+  font-weight: 600;
 }
 
 .proxy-plugin {
-  font-size: 12px;
-  color: var(--el-color-primary);
-  margin-top: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 6px 14px;
-  border-radius: 10px;
-  font-weight: 600;
-}
-
-.info-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-
-.info-item {
+  padding: 12px 20px;
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
-  border-radius: 12px;
-  gap: 16px;
-  background: rgba(255, 255, 255, 0.3);
-  transition: all 0.3s var(--ease-smooth);
+  align-items: center;
+  gap: 12px;
+  background: rgba(57, 255, 20, 0.05);
+  border-top: 1px solid rgba(57, 255, 20, 0.1);
+  border-bottom: 1px solid rgba(57, 255, 20, 0.1);
 }
 
-html.dark .info-item {
-  background: rgba(30, 41, 59, 0.4);
-}
-
-.info-item:hover {
-  background: rgba(255, 255, 255, 0.5);
-  transform: translateY(-2px);
-}
-
-html.dark .info-item:hover {
-  background: rgba(30, 41, 59, 0.6);
-}
-
-.value-wrapper {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
-}
-
-.label {
+.plugin-label {
   font-size: 12px;
-  color: var(--app-text-muted);
-  font-weight: 700;
-  flex-shrink: 0;
+  color: var(--neon-green);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
-.value {
-  font-family: var(--font-mono);
+.plugin-value {
   font-size: 13px;
   color: var(--app-text-color);
-  font-weight: 700;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: normal;
-  word-break: break-all;
+  font-weight: 600;
 }
 
-.error-msg {
-  margin-top: 4px;
+.proxy-error {
+  padding: 12px 20px;
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  color: var(--el-color-danger);
+  color: #ef4444;
   font-size: 13px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  line-height: 1.5;
   background: rgba(239, 68, 68, 0.1);
-  border-color: rgba(239, 68, 68, 0.2);
-  font-weight: 600;
+  border-top: 1px solid rgba(239, 68, 68, 0.2);
+  font-weight: 500;
 }
 
-.html .dark .error-msg {
-  background: rgba(239, 68, 68, 0.15);
+.proxy-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
-.card-footer {
+.proxy-footer {
+  padding: 16px 20px;
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  padding-top: 4px;
 }
 
 .status-badge {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 6px 14px;
-  border-radius: 10px;
+  border-radius: 8px;
   text-transform: uppercase;
-  flex-shrink: 0;
   letter-spacing: 0.05em;
-  background: rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--app-text-muted);
   transition: all 0.3s var(--ease-smooth);
 }
 
-html.dark .status-badge {
-  background: rgba(255, 255, 255, 0.05);
+.status-badge:hover {
+  transform: scale(1.05);
 }
 
-.status-badge .dot {
-  width: 8px;
-  height: 8px;
+.status-badge.running {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+}
+
+.proxy-card:not(.running) .status-badge:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+.proxy-card.running .status-badge:hover {
+  background: rgba(34, 197, 94, 0.3);
+  color: #22c55e;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.4);
+}
+
+.status-badge .status-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background-color: currentColor;
 }
 
-.status-badge.running {
-  background: rgba(16, 185, 129, 0.15);
-  color: var(--el-color-success);
+.status-badge.running .status-dot {
+  animation: pulse-dot 2s infinite;
 }
 
-.status-badge.running .dot {
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
-  animation: pulse 2s infinite;
-}
-
-.html .dark .status-badge.running {
-  background: rgba(16, 185, 129, 0.2);
-}
-
-.protocol-badge {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--app-text-color);
-  padding: 6px 12px;
-  border-radius: 10px;
-  text-transform: uppercase;
-  background: rgba(0, 0, 0, 0.05);
-  letter-spacing: 0.05em;
-  transition: all 0.3s var(--ease-smooth);
-}
-
-html.dark .protocol-badge {
-  background: rgba(255, 255, 255, 0.05);
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 20px;
+  background: var(--card-bg);
+  border: 1px dashed var(--card-border);
+  border-radius: 12px;
   color: var(--app-text-muted);
 }
 
-@keyframes stats-pop {
-  0% {
-    opacity: 0;
-    transform: translateY(20px) scale(0.9);
-  }
-  100% {
+.empty-state svg {
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty-state h3 {
+  color: var(--app-text-color);
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.empty-state p {
+  font-size: 14px;
+  margin: 0;
+}
+
+@keyframes text-pulse {
+  0%, 100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.6;
   }
 }
 
-@keyframes subtitle-pulse {
-  0% {
-    color: var(--app-text-muted);
-  }
-  30% {
-    color: var(--el-color-primary);
-  }
-  100% {
-    color: var(--app-text-muted);
-  }
-}
-
-@keyframes pulse {
-  0% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+@keyframes pulse-dot {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
   }
   70% {
-    opacity: 0.7;
-    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
-  }
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
   }
 }
 
-.proxy-fade-enter-active,
-.proxy-fade-leave-active {
-  transition: all 0.3s var(--ease-smooth);
+.animate-spin {
+  animation: spin 1s linear infinite;
 }
 
-.proxy-fade-enter-from,
-.proxy-fade-leave-to {
-  opacity: 0;
-  transform: translateY(20px) scale(0.95);
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-/* Mobile */
-@media (max-width: 1200px) {
-  .stats-grid {
-    grid-template-columns: repeat(1, 1fr);
+@media (max-width: 768px) {
+  .overview-container {
+    padding: 24px 16px;
+    gap: 32px;
   }
 
-  .info-list {
+  .section-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .btn-refresh {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .proxies-grid {
     grid-template-columns: 1fr;
+  }
+
+  .info-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
 }
 </style>

@@ -1,90 +1,22 @@
 html.dark {
-  /* Element Plus Overrides Glassmorphism - Dark Mode */
-  --el-color-primary: #a78bfa;
-  --el-color-primary-light-3: #8b5cf6;
-  --el-color-primary-light-5: #7c3aed;
-  --el-color-primary-light-7: #6d28d9;
-  --el-color-primary-light-8: #5b21b6;
-  --el-color-primary-light-9: #4c1d95;
-  --el-color-primary-dark-2: #c4b5fd;
-
-  /* Glassmorphism Dark Mode Colors */
-  --app-bg-color: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
-  --app-text-color: #f1f5f9;
-  --app-text-muted: #94a3b8;
-
-  /* Glassmorphism Variables - Dark Mode */
-  --glass-bg-light: rgba(30, 41, 59, 0.6);
-  --glass-bg-strong: rgba(30, 41, 59, 0.75);
-  --glass-border-light: 1px solid rgba(255, 255, 255, 0.08);
-  --glass-shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-  --glass-shadow-md: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
-  --glass-shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
-  --glass-backdrop: blur(32px);
-
-  /* Brand Gradients - Dark Mode */
-  --gradient-primary: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%);
-  --gradient-secondary: linear-gradient(135deg, #f472b6 0%, #ec4899 100%);
-  --gradient-success: linear-gradient(135deg, #34d399 0%, #10b981 100%);
-  --gradient-warning: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
-  --gradient-danger: linear-gradient(135deg, #f87171 0%, #ef4444 100%);
-  --gradient-info: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%);
-
-  /* Glassmorphism Gradient Overlays - Dark Mode */
-  --glass-overlay: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.05) 0%,
-    rgba(255, 255, 255, 0.02) 100%
-  );
-
-  /* Element Plus Dark Overrides */
-  --el-bg-color: rgba(30, 41, 59, 0.5);
-  --el-bg-color-page: transparent;
-  --el-bg-color-overlay: rgba(15, 23, 42, 0.8);
-  --el-text-color-primary: #f1f5f9;
-  --el-text-color-regular: #cbd5e1;
-  --el-text-color-secondary: #94a3b8;
-  --el-border-color: rgba(255, 255, 255, 0.1);
-  --el-border-color-light: rgba(255, 255, 255, 0.15);
-  --el-border-color-lighter: rgba(255, 255, 255, 0.08);
-  --el-fill-color-blank: rgba(30, 41, 59, 0.5);
-  --el-fill-color-light: rgba(51, 65, 85, 0.6);
-  --el-mask-color: rgba(0, 0, 0, 0.7);
-  --el-border-color-darker: rgba(255, 255, 255, 0.05);
+  --app-bg-color: #0d0d0d;
+  --app-text-color: #e5e5e5;
+  --app-text-muted: #888888;
 }
 
 html.dark body {
   background: var(--app-bg-color);
-  background-attachment: fixed;
-  background-size: 200% 200%;
-  animation: gradientShift 20s ease infinite;
   color: var(--app-text-color);
 }
 
-/* Dark mode scrollbar */
 html.dark ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(0, 0, 0, 0.3);
 }
 
 html.dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 html.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* Dark mode glow effects - stronger shadows */
-html.dark .glow-primary {
-  box-shadow: 0 0 60px rgba(139, 92, 246, 0.4);
-}
-
-html.dark .glow-secondary {
-  box-shadow: 0 0 60px rgba(236, 72, 153, 0.4);
-}
-
-/* Dark mode gradient shift - slower for dramatic effect */
-@keyframes gradientShiftDark {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  background: rgba(255, 255, 255, 0.15);
 }

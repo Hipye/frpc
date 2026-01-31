@@ -194,8 +194,40 @@ func (pm *ProfileManager) getProfileInfo(name, filePath string) (ProfileInfo, er
 
 	var cfg v1.ClientConfig
 	// Try to parse using frp's config loader (supports TOML, YAML, JSON)
-	_ = config.LoadConfigure(content, &cfg, false)
+	if err := config.LoadConfigure(content, &cfg, false); err == nil {
+		// Modern format parsed successfully
+		return ProfileInfo{
+			Name:         name,
+			ServerAddr:   cfg.ClientCommonConfig.ServerAddr,
+			ServerPort:   cfg.ClientCommonConfig.ServerPort,
+			LastModified: stat.ModTime(),
+			IsActive:     pm.IsActiveProfile(name),
+			FilePath:     filePath,
+		}, nil
+	}
 
+	// If modern format parsing failed or returned empty values, try INI format
+	if cfg.ClientCommonConfig.ServerAddr == "" && cfg.ClientCommonConfig.ServerPort == 0 {
+		legacyCommon, errIni := legacy.UnmarshalClientConfFromIni(content)
+		if errIni != nil {
+			// INI parsing also failed
+			return ProfileInfo{}, fmt.Errorf("failed to parse config as TOML/YAML/JSON and INI format")
+		}
+
+		// Convert legacy INI to v1 format
+		convertedConfig := *legacy.Convert_ClientCommonConf_To_v1(&legacyCommon)
+
+		return ProfileInfo{
+			Name:         name,
+			ServerAddr:   convertedConfig.ServerAddr,
+			ServerPort:   convertedConfig.ServerPort,
+			LastModified: stat.ModTime(),
+			IsActive:     pm.IsActiveProfile(name),
+			FilePath:     filePath,
+		}, nil
+	}
+
+	// If modern format parsed but values are empty, return the profile anyway
 	return ProfileInfo{
 		Name:         name,
 		ServerAddr:   cfg.ClientCommonConfig.ServerAddr,
