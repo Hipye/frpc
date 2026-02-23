@@ -1,36 +1,36 @@
 <template>
   <div class="overview-container">
-    <div class="section-header">
+    <div class="section-header animate-slide-in-up">
       <h1 class="text-gradient">Proxy Status</h1>
       <p class="section-subtitle">Monitor and manage your frp proxy tunnels</p>
     </div>
 
     <div class="stats-grid">
-      <div class="stat-card">
+      <div class="stat-card stagger-item delay-100">
         <div class="stat-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-value">{{ statusList.length }}</div>
+          <div class="stat-value"><AnimatedNumber :value="statusList.length" :duration="800" /></div>
           <div class="stat-label">Total Proxies</div>
         </div>
       </div>
 
-      <div class="stat-card success">
+      <div class="stat-card success stagger-item delay-200">
         <div class="stat-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-value">{{ activeCount }}</div>
+          <div class="stat-value"><AnimatedNumber :value="activeCount" :duration="800" /></div>
           <div class="stat-label">Active</div>
         </div>
       </div>
 
-      <div class="stat-card" :class="errorCount > 0 ? 'error' : 'neutral'">
+      <div class="stat-card stagger-item delay-300" :class="errorCount > 0 ? 'error' : 'neutral'">
         <div class="stat-icon">
           <svg v-if="errorCount > 0" viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -40,7 +40,7 @@
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-value">{{ errorCount }}</div>
+          <div class="stat-value"><AnimatedNumber :value="errorCount" :duration="800" /></div>
           <div class="stat-label">Errors</div>
         </div>
       </div>
@@ -68,13 +68,14 @@
 
       <div v-if="statusList.length > 0" class="proxies-grid">
         <div
-          v-for="proxy in statusList"
+          v-for="(proxy, index) in statusList"
           :key="proxy.name"
-          class="proxy-card"
+          class="proxy-card stagger-item"
           :class="{
             'running': proxy.status === 'running',
             'error': proxy.err,
           }"
+          :style="{ animationDelay: `${Math.min(index * 0.1, 0.8)}s` }"
         >
           <div class="proxy-status-indicator"></div>
 
@@ -115,7 +116,7 @@
         </div>
       </div>
 
-      <div v-else class="empty-state">
+      <div v-else class="empty-state stagger-item">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="64" height="64">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
         </svg>
@@ -131,6 +132,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import AnimatedNumber from './AnimatedNumber.vue'
 
 interface ProxyStatus {
   name: string
@@ -267,7 +269,7 @@ onUnmounted(() => {
 
 .stat-card:hover {
   border-color: var(--neon-green);
-  transform: translateY(-2px);
+  transform: translateY(-2px) scale(1.02);
   box-shadow: 0 8px 24px var(--neon-green-glow);
   background: rgba(57, 255, 20, 0.08);
 }
@@ -419,7 +421,7 @@ onUnmounted(() => {
 
 .proxy-card:hover {
   border-color: var(--neon-green);
-  transform: translateY(-4px);
+  transform: translateY(-4px) scale(1.02);
   box-shadow: 0 12px 32px var(--neon-green-glow);
   background: rgba(57, 255, 20, 0.05);
 }
@@ -611,7 +613,16 @@ onUnmounted(() => {
 }
 
 .status-badge.running .status-dot {
-  animation: pulse-dot 2s infinite;
+  animation: pulse-dot 2s infinite, flowGlow 1.5s ease-in-out infinite;
+}
+
+@keyframes flowGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.4), 0 0 0 0 rgba(34, 197, 94, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(34, 197, 94, 0.8), 0 0 10px 2px rgba(34, 197, 94, 0.2);
+  }
 }
 
 .empty-state {

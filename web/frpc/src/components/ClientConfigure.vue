@@ -1,13 +1,13 @@
 <template>
   <div class="configure-container">
-    <div class="page-header">
+    <div class="page-header animate-slide-in-up">
       <div class="page-title">
         <h2 class="text-gradient">Client Configuration</h2>
         <span class="subtitle">Edit and sync your frpc configuration</span>
       </div>
     </div>
 
-    <div class="editor-wrapper">
+    <div class="editor-wrapper stagger-item">
       <div class="editor-header">
         <div class="file-info">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="20" height="20" class="text-neon">

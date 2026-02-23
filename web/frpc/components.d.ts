@@ -7,10 +7,13 @@ export {}
 
 declare module 'vue' {
   export interface GlobalComponents {
+    AnimatedNumber: typeof import('./src/components/AnimatedNumber.vue')['default']
     ClientConfigure: typeof import('./src/components/ClientConfigure.vue')['default']
     Overview: typeof import('./src/components/Overview.vue')['default']
     Profiles: typeof import('./src/components/Profiles.vue')['default']
+    RippleButton: typeof import('./src/components/RippleButton.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    Skeleton: typeof import('./src/components/Skeleton.vue')['default']
   }
 }

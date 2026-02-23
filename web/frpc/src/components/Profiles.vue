@@ -1,6 +1,6 @@
 <template>
   <div class="profiles-container">
-    <div class="actions-bar">
+    <div class="actions-bar animate-slide-in-up">
       <button @click="showCreateDialog" class="create-btn cursor-pointer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="20" height="20">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -9,10 +9,10 @@
       </button>
     </div>
 
-    <div v-if="profiles.length === 0" class="empty-state">
+    <div v-if="profiles.length === 0" class="empty-state stagger-item">
       <div class="empty-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="64" height="64">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
         </svg>
       </div>
       <p class="empty-text">No profiles found. Create one to get started.</p>
@@ -20,10 +20,11 @@
 
     <div class="profiles-grid" v-else>
       <div
-        v-for="profile in profiles"
+        v-for="(profile, index) in profiles"
         :key="profile.name"
-        class="profile-card"
+        class="profile-card stagger-item"
         :class="{ 'is-active': profile.isActive }"
+        :style="{ animationDelay: `${Math.min(index * 0.1, 0.8)}s` }"
       >
         <div class="card-content">
           <div class="card-top">
@@ -1028,12 +1029,39 @@ onActivated(() => {
   font-size: 14px;
   box-sizing: border-box;
   transition: all 0.3s var(--ease-smooth);
+  position: relative;
 }
 
 .form-input:focus {
   outline: none;
   border-color: var(--neon-green);
-  box-shadow: 0 0 0 3px var(--neon-green-dim);
+  box-shadow: 0 0 0 3px var(--neon-green-dim), 0 0 20px var(--neon-green-glow);
+  transform: scale(1.01);
+}
+
+.form-input:focus::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--neon-green);
+  border-radius: 8px;
+  transform: translate(-50%, -50%) scale(0.8);
+  opacity: 0;
+  animation: focusRipple 0.5s var(--ease-smooth) forwards;
+}
+
+@keyframes focusRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.8);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.5);
+    opacity: 0;
+  }
 }
 
 .editor-group {

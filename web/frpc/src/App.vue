@@ -30,8 +30,8 @@
     <main class="app-main">
       <div class="container">
         <router-view v-slot="{ Component, route: currentRoute }">
-          <!-- Transition wrapper with absolute positioning -->
-          <transition name="page-fade" mode="out-in">
+          <!-- Enhanced page transition with slide and scale -->
+          <transition name="page-slide" mode="out-in">
             <div :key="currentRoute.path" class="page-transition-wrapper">
               <component :is="Component" />
             </div>
@@ -181,21 +181,26 @@ const route = useRoute()
   right: 0;
 }
 
-/* Page fade transition - specialized for routing */
-.page-fade-enter-active,
-.page-fade-leave-active {
-  transition: opacity 0.2s ease-out;
+/* Enhanced page slide + scale transition */
+.page-slide-enter-active {
+  transition: all 0.4s var(--ease-smooth);
 }
 
-.page-fade-enter-from {
+.page-slide-leave-active {
+  transition: all 0.3s var(--ease-sharp);
+}
+
+.page-slide-enter-from {
   opacity: 0;
+  transform: translateX(20px) scale(0.98);
 }
 
-.page-fade-leave-to {
+.page-slide-leave-to {
   opacity: 0;
+  transform: translateX(-20px) scale(0.98);
 }
 
-.page-fade-leave-active {
+.page-slide-leave-active {
   position: absolute;
   top: 0;
   right: 0;
